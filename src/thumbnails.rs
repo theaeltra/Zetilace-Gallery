@@ -52,9 +52,11 @@ impl ThumbnailEngine {
         cache_dir: impl AsRef<Path>,
     ) -> Result<Receiver<Result<PathBuf, String>>, ThumbnailQueueError> {
         let source = source.as_ref().to_path_buf();
-        let cache_file = cache_dir
-            .as_ref()
-            .join(format!("{}.jpg", cache_key(&source, modified)));
+        let cache_identity = source.to_string_lossy();
+        let cache_file = cache_dir.as_ref().join(format!(
+            "{}.jpg",
+            cache_key(cache_identity.as_ref(), modified)
+        ));
         let (response, receiver) = mpsc::sync_channel(1);
         let request = Request {
             source,
@@ -97,10 +99,17 @@ impl std::fmt::Display for ThumbnailQueueError {
 impl std::error::Error for ThumbnailQueueError {}
 
 pub fn cache_key(uri_or_path: &str, modified: i64) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut hasher = Sha256::new();
     hasher.update(uri_or_path.as_bytes());
     hasher.update(modified.to_le_bytes());
-    format!("{:x}", hasher.finalize())
+    let digest = hasher.finalize();
+    let mut encoded = String::with_capacity(digest.len() * 2);
+    for &byte in digest.iter() {
+        encoded.push(HEX[(byte >> 4) as usize] as char);
+        encoded.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+    encoded
 }
 
 fn create_thumbnail(source: &Path, destination: &Path) -> Result<PathBuf, String> {
