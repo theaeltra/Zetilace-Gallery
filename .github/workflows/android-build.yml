@@ -84,7 +84,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t apks < <(find target -type f -path '*/apk/*.apk' -size +0c | sort)
+          mapfile -t apks < <(find target -type f -path '*/apk/*.apk' ! -name '*-unaligned.apk' -size +0c | sort)
           if [[ ${#apks[@]} -ne 1 ]]; then
             echo "Expected exactly one non-empty APK, found ${#apks[@]}" >&2
             find target -type f -name '*.apk' -print >&2

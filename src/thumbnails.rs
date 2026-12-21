@@ -21,7 +21,7 @@ struct Request {
 /// One worker and a bounded queue keep thumbnail decoding off the UI thread
 /// without allowing an unbounded number of image buffers or jobs to accumulate.
 pub struct ThumbnailEngine {
-    sender: SyncSender<Request>,
+    sender: Option<SyncSender<Request>>,
     worker: Option<JoinHandle<()>>,
 }
 
@@ -40,7 +40,7 @@ impl ThumbnailEngine {
                 }
             })?;
         Ok(Self {
-            sender,
+            sender: Some(sender),
             worker: Some(worker),
         })
     }
@@ -63,7 +63,8 @@ impl ThumbnailEngine {
             cache_file,
             response,
         };
-        self.sender.try_send(request).map_err(|error| match error {
+        let sender = self.sender.as_ref().ok_or(ThumbnailQueueError::Stopped)?;
+        sender.try_send(request).map_err(|error| match error {
             TrySendError::Full(_) => ThumbnailQueueError::Busy,
             TrySendError::Disconnected(_) => ThumbnailQueueError::Stopped,
         })?;
@@ -73,8 +74,9 @@ impl ThumbnailEngine {
 
 impl Drop for ThumbnailEngine {
     fn drop(&mut self) {
-        // Dropping the last sender closes the channel; the worker exits after
-        // queued work has finished and releases its decoder resources.
+        // Close the queue before joining, otherwise the worker would block in
+        // recv() while this Drop implementation still owns the sender.
+        drop(self.sender.take());
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
