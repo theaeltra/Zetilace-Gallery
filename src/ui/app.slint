@@ -1,3 +1,4 @@
+import { LineEdit } from "std-widgets.slint";
 import { GalleryTheme } from "theme.slint";
 
 export component MainWindow inherits Window {
@@ -188,7 +189,7 @@ export component MainWindow inherits Window {
                     padding-left: 13px;
                     spacing: 10px;
                     Text { text: "⌕"; color: GalleryTheme.ink-muted; font-size: 24px; vertical-alignment: center; }
-                    TextInput {
+                    LineEdit {
                         text <=> root.query;
                         placeholder-text: "Search photos, videos, albums";
                         color: GalleryTheme.ink-primary;
