@@ -327,7 +327,12 @@ mod tests {
         MediaItem {
             id: format!("id-{id}"),
             uri: format!("content://media/{id}"),
-            source_id: if id % 2 == 0 { "camera" } else { "downloads" }.into(),
+            source_id: if id.is_multiple_of(2) {
+                "camera"
+            } else {
+                "downloads"
+            }
+            .into(),
             filename: format!("Photo {id:04}.jpg"),
             mime_type: "image/jpeg".into(),
             kind: MediaKind::Photo,
@@ -338,7 +343,12 @@ mod tests {
             width: Some(1920),
             height: Some(1080),
             duration_ms: None,
-            album: if id % 2 == 0 { "Camera" } else { "Downloads" }.into(),
+            album: if id.is_multiple_of(2) {
+                "Camera"
+            } else {
+                "Downloads"
+            }
+            .into(),
             is_favorite: false,
             playback_position_ms: 0,
         }

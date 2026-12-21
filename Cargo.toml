@@ -19,7 +19,7 @@ sha2 = "=0.11.0"
 thiserror = "=2.0.21"
 
 [target.'cfg(target_os = "android")'.dependencies]
-slint = { version = "=1.19.1", default-features = false, features = ["std", "renderer-software", "backend-android-activity-06"] }
+slint = { version = "=1.19.1", default-features = false, features = ["std", "renderer-software", "backend-android-activity-06", "compat-1-18"] }
 
 [package.metadata.android]
 package = "com.zetilace.gallery"
