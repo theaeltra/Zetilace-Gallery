@@ -192,9 +192,7 @@ export component MainWindow inherits Window {
                     LineEdit {
                         text <=> root.query;
                         placeholder-text: "Search photos, videos, albums";
-                        color: GalleryTheme.ink-primary;
                         font-size: 14px;
-                        vertical-alignment: center;
                         edited => { root.search-changed(root.query); }
                     }
                 }
