@@ -17,7 +17,6 @@ export component MainWindow inherits Window {
     callback import-clicked();
     callback clear-cache-clicked();
 
-    GalleryTheme.dark: root.dark-mode;
     title: "Zetilace Gallery";
     background: GalleryTheme.bg-page;
     min-width: 320px;
@@ -148,7 +147,9 @@ export component MainWindow inherits Window {
                 font-size: 13px;
                 wrap: word-wrap;
             }
-        } else: VerticalLayout {
+        }
+
+        if root.active-tab != 3: VerticalLayout {
             spacing: 16px;
             HorizontalLayout {
                 spacing: 8px;
@@ -200,7 +201,7 @@ export component MainWindow inherits Window {
 
             if root.active-tab != 1: HorizontalLayout {
                 spacing: 8px;
-                for filter_index in 0..4: Rectangle {
+                for filter_index in 4: Rectangle {
                     height: 34px;
                     background: root.active-filter == filter_index ? GalleryTheme.brand-accent-soft : GalleryTheme.bg-surface;
                     border-radius: 17px;
@@ -280,7 +281,8 @@ export component MainWindow inherits Window {
                     horizontal-alignment: center;
                 }
                 Rectangle { height: 1px; background: transparent; }
-            } else: Rectangle {
+            }
+            if root.media-count > 0: Rectangle {
                 background: GalleryTheme.bg-surface;
                 border-radius: 18px;
                 Text {
@@ -299,7 +301,7 @@ export component MainWindow inherits Window {
         HorizontalLayout {
             height: 64px;
             spacing: 4px;
-            for nav_index in 0..4: Rectangle {
+            for nav_index in 4: Rectangle {
                 background: transparent;
                 VerticalLayout {
                     alignment: center;

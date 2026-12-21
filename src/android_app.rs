@@ -90,6 +90,7 @@ fn run_gallery(app: slint::android::AndroidApp) -> Result<(), Box<dyn std::error
             dark_mode.set(value);
             if let Some(window) = weak.upgrade() {
                 window.set_dark_mode(value);
+                window.global::<GalleryTheme>().set_dark(value);
                 window.set_notice(
                     if value {
                         "Dark appearance enabled."
