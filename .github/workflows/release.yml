@@ -1,0 +1,35 @@
+name: GitHub Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/android-build.yml
+    permissions:
+      contents: read
+    secrets: inherit
+
+  publish:
+    name: Publish APK release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: zetilace-gallery-android-arm64
+          path: dist
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/zetilace-gallery-android-arm64.apk
+            dist/SHA256SUMS
+            dist/build-metadata.txt
+          generate_release_notes: true

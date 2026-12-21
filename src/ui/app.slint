@@ -1,0 +1,325 @@
+import { GalleryTheme } from "theme.slint";
+
+export component MainWindow inherits Window {
+    in-out property <int> active-tab: 0;
+    in-out property <int> active-filter: 0;
+    in-out property <string> query: "";
+    in-out property <string> notice: "";
+    in-out property <int> media-count: 0;
+    in-out property <bool> dark-mode: false;
+
+    callback navigate(int);
+    callback search-changed(string);
+    callback filter-changed(int);
+    callback sort-clicked();
+    callback refresh-clicked();
+    callback theme-clicked();
+    callback import-clicked();
+    callback clear-cache-clicked();
+
+    GalleryTheme.dark: root.dark-mode;
+    title: "Zetilace Gallery";
+    background: GalleryTheme.bg-page;
+    min-width: 320px;
+    min-height: 520px;
+
+    VerticalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-top: root.safe-area-insets.top + 16px;
+        padding-bottom: root.safe-area-insets.bottom + 8px;
+        spacing: 0px;
+
+        if root.active-tab == 3: VerticalLayout {
+            spacing: 20px;
+            Text {
+                text: "Settings";
+                color: GalleryTheme.ink-primary;
+                font-size: 30px;
+                font-weight: 700;
+            }
+            Text {
+                text: "Make Zetilace Gallery feel like yours.";
+                color: GalleryTheme.ink-muted;
+                font-size: 14px;
+            }
+            Rectangle {
+                height: 1px;
+                background: GalleryTheme.border-subtle;
+            }
+            Text {
+                text: "APPEARANCE";
+                color: GalleryTheme.ink-muted;
+                font-size: 12px;
+                font-weight: 700;
+            }
+            Rectangle {
+                height: 64px;
+                background: GalleryTheme.bg-elevated;
+                border-radius: 16px;
+                border-width: 1px;
+                border-color: GalleryTheme.border-subtle;
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 12px;
+                    Text {
+                        text: "Dark appearance";
+                        color: GalleryTheme.ink-primary;
+                        vertical-alignment: center;
+                        font-size: 15px;
+                    }
+                    Rectangle { width: 1px; background: transparent; }
+                    Rectangle {
+                        width: 48px;
+                        height: 30px;
+                        border-radius: 16px;
+                        background: root.dark-mode ? GalleryTheme.brand-accent : GalleryTheme.bg-surface;
+                        border-width: 1px;
+                        border-color: GalleryTheme.border-default;
+                        TouchArea { clicked => { root.theme-clicked(); } }
+                        Text {
+                            text: root.dark-mode ? "●" : "○";
+                            color: root.dark-mode ? #ffffff : GalleryTheme.ink-secondary;
+                            font-size: 20px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+                TouchArea { clicked => { root.theme-clicked(); } }
+            }
+            Text {
+                text: "STORAGE";
+                color: GalleryTheme.ink-muted;
+                font-size: 12px;
+                font-weight: 700;
+            }
+            Rectangle {
+                height: 86px;
+                background: GalleryTheme.bg-elevated;
+                border-radius: 16px;
+                border-width: 1px;
+                border-color: GalleryTheme.border-subtle;
+                VerticalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-top: 12px;
+                    padding-bottom: 12px;
+                    spacing: 5px;
+                    Text { text: "Indexed media"; color: GalleryTheme.ink-primary; font-size: 15px; }
+                    Text {
+                        text: root.media-count + " items · Photos, videos and GIFs";
+                        color: GalleryTheme.ink-muted;
+                        font-size: 13px;
+                    }
+                }
+            }
+            Rectangle {
+                height: 56px;
+                background: GalleryTheme.bg-elevated;
+                border-radius: 16px;
+                border-width: 1px;
+                border-color: GalleryTheme.border-subtle;
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    Text { text: "Clear thumbnail cache"; color: GalleryTheme.ink-primary; vertical-alignment: center; font-size: 14px; }
+                    Rectangle { width: 1px; background: transparent; }
+                    Text { text: "⌫"; color: GalleryTheme.brand-accent-text; vertical-alignment: center; font-size: 20px; }
+                }
+                TouchArea { clicked => { root.clear-cache-clicked(); } }
+            }
+            Rectangle {
+                height: 88px;
+                background: GalleryTheme.bg-surface;
+                border-radius: 16px;
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 5px;
+                    Text { text: "Zetilace Gallery"; color: GalleryTheme.ink-primary; font-weight: 700; font-size: 15px; }
+                    Text { text: "Version 0.1.0 · Built with Rust + Slint"; color: GalleryTheme.ink-muted; font-size: 12px; }
+                    Text { text: "Private by design · Works offline"; color: GalleryTheme.ink-muted; font-size: 12px; }
+                }
+            }
+            Rectangle { height: 1px; background: transparent; }
+            Text {
+                text: root.notice;
+                color: GalleryTheme.brand-accent-text;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+        } else: VerticalLayout {
+            spacing: 16px;
+            HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: root.active-tab == 1 ? "Albums" : root.active-tab == 2 ? "Videos" : "Your moments";
+                        color: GalleryTheme.ink-primary;
+                        font-size: 28px;
+                        font-weight: 700;
+                    }
+                    Text {
+                        text: root.media-count == 0 ? "A little space for your memories" : root.media-count + " memories, close at hand";
+                        color: GalleryTheme.ink-muted;
+                        font-size: 13px;
+                    }
+                }
+                Rectangle { width: 1px; background: transparent; }
+                Rectangle {
+                    width: 44px;
+                    height: 44px;
+                    background: GalleryTheme.bg-surface;
+                    border-radius: 15px;
+                    Text { text: "↻"; color: GalleryTheme.ink-primary; font-size: 23px; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { clicked => { root.refresh-clicked(); } }
+                }
+            }
+
+            Rectangle {
+                height: 48px;
+                background: GalleryTheme.bg-elevated;
+                border-radius: 15px;
+                border-width: 1px;
+                border-color: GalleryTheme.border-subtle;
+                HorizontalLayout {
+                    padding-left: 13px;
+                    spacing: 10px;
+                    Text { text: "⌕"; color: GalleryTheme.ink-muted; font-size: 24px; vertical-alignment: center; }
+                    TextInput {
+                        text <=> root.query;
+                        placeholder-text: "Search photos, videos, albums";
+                        color: GalleryTheme.ink-primary;
+                        font-size: 14px;
+                        vertical-alignment: center;
+                        edited => { root.search-changed(root.query); }
+                    }
+                }
+            }
+
+            if root.active-tab != 1: HorizontalLayout {
+                spacing: 8px;
+                for filter_index in 0..4: Rectangle {
+                    height: 34px;
+                    background: root.active-filter == filter_index ? GalleryTheme.brand-accent-soft : GalleryTheme.bg-surface;
+                    border-radius: 17px;
+                    border-width: root.active-filter == filter_index ? 1px : 0px;
+                    border-color: GalleryTheme.brand-accent;
+                    Text {
+                        text: filter_index == 0 ? "All" : filter_index == 1 ? "Photos" : filter_index == 2 ? "Videos" : "GIFs";
+                        color: root.active-filter == filter_index ? GalleryTheme.brand-accent-text : GalleryTheme.ink-secondary;
+                        font-size: 12px;
+                        font-weight: root.active-filter == filter_index ? 700 : 400;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea { clicked => { root.filter-changed(filter_index); } }
+                }
+                Rectangle { width: 1px; background: transparent; }
+                Text {
+                    text: "⇅";
+                    color: GalleryTheme.ink-secondary;
+                    font-size: 20px;
+                    vertical-alignment: center;
+                    TouchArea { clicked => { root.sort-clicked(); } }
+                }
+            }
+
+            if root.notice != "": Rectangle {
+                height: 42px;
+                background: GalleryTheme.status-info-bg;
+                border-radius: 12px;
+                Text {
+                    text: root.notice;
+                    color: GalleryTheme.status-info;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+
+            if root.media-count == 0: VerticalLayout {
+                alignment: center;
+                spacing: 12px;
+                Rectangle { height: 1px; background: transparent; }
+                Rectangle {
+                    width: 112px;
+                    height: 112px;
+                    background: GalleryTheme.brand-accent-soft;
+                    border-radius: 36px;
+                    Text { text: "▧"; color: GalleryTheme.brand-accent-text; font-size: 48px; horizontal-alignment: center; vertical-alignment: center; }
+                }
+                Text {
+                    text: root.query == "" ? "Your gallery is ready" : "No matching memories";
+                    color: GalleryTheme.ink-primary;
+                    font-size: 20px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: root.query == "" ? "Choose a folder to start browsing your photos and videos. Your files stay on this device." : "Try another name or clear your search.";
+                    color: GalleryTheme.ink-muted;
+                    font-size: 14px;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+                Rectangle {
+                    width: 192px;
+                    height: 48px;
+                    background: GalleryTheme.brand-accent;
+                    border-radius: 15px;
+                    Text { text: "Choose a folder"; color: GalleryTheme.ink-primary; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { clicked => { root.import-clicked(); } }
+                }
+                Text {
+                    text: "No account · No uploads · No tracking";
+                    color: GalleryTheme.ink-muted;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                }
+                Rectangle { height: 1px; background: transparent; }
+            } else: Rectangle {
+                background: GalleryTheme.bg-surface;
+                border-radius: 18px;
+                Text {
+                    text: root.media-count + " indexed items. Open Settings to manage your library.";
+                    color: GalleryTheme.ink-secondary;
+                    font-size: 14px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        Rectangle { height: 12px; background: transparent; }
+        Rectangle { height: 1px; background: GalleryTheme.border-subtle; }
+        HorizontalLayout {
+            height: 64px;
+            spacing: 4px;
+            for nav_index in 0..4: Rectangle {
+                background: transparent;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 3px;
+                    Text {
+                        text: nav_index == 0 ? "▦" : nav_index == 1 ? "▤" : nav_index == 2 ? "▷" : "⚙";
+                        color: root.active-tab == nav_index ? GalleryTheme.brand-accent-text : GalleryTheme.ink-muted;
+                        font-size: 20px;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: nav_index == 0 ? "Gallery" : nav_index == 1 ? "Albums" : nav_index == 2 ? "Videos" : "Settings";
+                        color: root.active-tab == nav_index ? GalleryTheme.brand-accent-text : GalleryTheme.ink-muted;
+                        font-size: 11px;
+                        font-weight: root.active-tab == nav_index ? 700 : 400;
+                        horizontal-alignment: center;
+                    }
+                }
+                TouchArea { clicked => { root.navigate(nav_index); } }
+            }
+        }
+    }
+}
