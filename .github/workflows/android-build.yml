@@ -92,16 +92,20 @@ jobs:
           fi
           apk="${apks[0]}"
           unzip -t "$apk"
-          unzip -l "$apk" | grep -q 'lib/arm64-v8a/libzetilace_gallery.so'
+          entries=$(unzip -Z1 "$apk")
+          grep -qx 'lib/arm64-v8a/libzetilace_gallery.so' <<< "$entries"
+          grep -qx 'classes.dex' <<< "$entries"
           aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
           badging=$("$aapt" dump badging "$apk")
           grep -F "package: name='com.zetilace.gallery'" <<< "$badging"
           grep -F "application-label:'Zetilace Gallery'" <<< "$badging"
           grep -F "sdkVersion:'26'" <<< "$badging"
           grep -F "targetSdkVersion:'36'" <<< "$badging"
+          grep -F "launchable-activity: name='com.zetilace.gallery.GalleryActivity'" <<< "$badging"
           permissions=$("$aapt" dump permissions "$apk")
           grep -F "android.permission.READ_MEDIA_IMAGES" <<< "$permissions"
           grep -F "android.permission.READ_MEDIA_VIDEO" <<< "$permissions"
+          grep -F "android.permission.READ_MEDIA_VISUAL_USER_SELECTED" <<< "$permissions"
           mkdir -p dist
           cp "$apk" dist/zetilace-gallery-android-arm64.apk
           sha256sum dist/zetilace-gallery-android-arm64.apk > dist/SHA256SUMS

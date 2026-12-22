@@ -1,326 +1,1732 @@
-import { LineEdit } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { GalleryTheme } from "theme.slint";
 export { GalleryTheme } from "theme.slint";
+
+export struct GalleryItem {
+    uri: string,
+    name: string,
+    album: string,
+    kind: string,
+    thumbnail: image,
+    has-thumb: bool,
+    favorite: bool,
+    meta: string,
+}
+
+export struct AlbumItem {
+    name: string,
+    count: int,
+    cover: image,
+    has-cover: bool,
+    cover-uri: string,
+}
+
+component CenteredIcon inherits Rectangle {
+    in property <image> icon;
+    in property <length> icon-size: 20px;
+    in property <brush> icon-color: GalleryTheme.ink-primary;
+    background: transparent;
+
+    Image {
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        width: root.icon-size;
+        height: root.icon-size;
+        source: root.icon;
+        colorize: root.icon-color;
+    }
+}
+
+component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label: "";
+    in property <length> icon-size: 20px;
+    in property <length> button-size: 42px;
+    in property <brush> button-background: GalleryTheme.bg-elevated;
+    in property <brush> icon-color: GalleryTheme.ink-primary;
+    in property <bool> bordered: true;
+    in property <bool> enabled: true;
+    callback clicked;
+
+    width: root.button-size;
+    height: root.button-size;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: root.button-size / 2;
+    background: root.enabled
+        ? (ta.pressed ? GalleryTheme.bg-surface : root.button-background)
+        : GalleryTheme.bg-surface;
+    border-width: root.bordered ? 1px : 0px;
+    border-color: GalleryTheme.border-subtle;
+    opacity: root.enabled ? 1 : 0.45;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+
+    CenteredIcon {
+        icon: root.icon;
+        icon-size: root.icon-size;
+        icon-color: root.icon-color;
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component ActionButton inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <bool> primary: false;
+    in property <bool> enabled: true;
+    callback clicked;
+
+    height: 44px;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+    border-radius: 14px;
+    background: !root.enabled
+        ? GalleryTheme.bg-surface
+        : root.primary
+            ? (ta.pressed ? GalleryTheme.brand-accent-hover : GalleryTheme.brand-accent)
+            : (ta.pressed ? GalleryTheme.bg-surface : GalleryTheme.bg-elevated);
+    border-width: root.primary ? 0px : 1px;
+    border-color: GalleryTheme.border-default;
+    opacity: root.enabled ? 1 : 0.5;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 7px;
+        alignment: center;
+        cross-axis-alignment: center;
+        if root.has-icon: Image {
+            source: root.icon;
+            width: 17px;
+            height: 17px;
+            colorize: root.primary ? GalleryTheme.on-accent : GalleryTheme.ink-primary;
+        }
+        Text {
+            text: root.text;
+            color: root.primary ? GalleryTheme.on-accent : GalleryTheme.ink-primary;
+            font-size: 13px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component IconTile inherits Rectangle {
+    in property <image> icon;
+    in property <length> tile-size: 44px;
+    in property <length> icon-size: 22px;
+    in property <bool> accent: false;
+
+    width: root.tile-size;
+    height: root.tile-size;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: root.tile-size / 3;
+    background: root.accent ? GalleryTheme.brand-accent-soft : GalleryTheme.bg-surface;
+
+    CenteredIcon {
+        icon: root.icon;
+        icon-size: root.icon-size;
+        icon-color: root.accent ? GalleryTheme.brand-accent-text : GalleryTheme.ink-secondary;
+    }
+}
+
+component NoticeBanner inherits Rectangle {
+    in property <string> text;
+    in property <int> level: 0;
+
+    height: 52px;
+    border-radius: 12px;
+    background: root.level == 1
+        ? GalleryTheme.status-safe-bg
+        : root.level == 2
+            ? GalleryTheme.status-warn-bg
+            : root.level == 3
+                ? GalleryTheme.status-fail-bg
+                : GalleryTheme.status-info-bg;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        cross-axis-alignment: center;
+
+        if root.level == 1: Image {
+            source: @image-url("icons/check.svg");
+            width: 16px;
+            height: 16px;
+            colorize: GalleryTheme.status-safe;
+        }
+        if root.level != 1: Image {
+            source: @image-url("icons/info.svg");
+            width: 16px;
+            height: 16px;
+            colorize: root.level == 2
+                ? GalleryTheme.status-warn
+                : root.level == 3
+                    ? GalleryTheme.status-fail
+                    : GalleryTheme.status-info;
+        }
+        Text {
+            text: root.text;
+            color: root.level == 1
+                ? GalleryTheme.status-safe
+                : root.level == 2
+                    ? GalleryTheme.status-warn
+                    : root.level == 3
+                        ? GalleryTheme.status-fail
+                        : GalleryTheme.status-info;
+            font-size: 12px;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            max-lines: 2;
+            overflow: elide;
+        }
+    }
+}
 
 export component MainWindow inherits Window {
     in-out property <int> active-tab: 0;
     in-out property <int> active-filter: 0;
     in-out property <string> query: "";
+    in-out property <string> subtitle: "Private, offline gallery";
     in-out property <string> notice: "";
-    in-out property <int> media-count: 0;
-    in-out property <bool> dark-mode: false;
+    in property <int> notice-level: 0;
+    in property <int> access-state: 0;
+    in property <string> source: "none";
+    in property <bool> loading: false;
+    in property <bool> truncated: false;
+    in property <int> total-count: 0;
+    in property <int> photo-count: 0;
+    in property <int> video-count: 0;
+    in property <int> gif-count: 0;
+    in property <int> visible-count: 0;
+    in property <bool> dark-mode: false;
+    in property <[GalleryItem]> items;
+    in property <[AlbumItem]> albums;
+
+    in-out property <bool> viewer-open: false;
+    in property <bool> viewer-loading: false;
+    in property <bool> viewer-has-image: false;
+    in property <image> viewer-image;
+    in property <string> viewer-name: "";
+    in property <string> viewer-album: "";
+    in property <string> viewer-meta: "";
+    in property <string> viewer-kind: "photo";
+    in property <string> viewer-error: "";
+    in property <bool> viewer-favorite: false;
+    in property <int> viewer-index: 0;
+    in property <int> viewer-total: 0;
+    in property <string> viewer-position: "";
 
     callback navigate(int);
     callback search-changed(string);
+    callback clear-search-clicked();
     callback filter-changed(int);
     callback sort-clicked();
     callback refresh-clicked();
     callback theme-clicked();
-    callback import-clicked();
+    callback allow-access-clicked();
+    callback choose-folder-clicked();
+    callback open-settings-clicked();
+    callback clear-folder-clicked();
     callback clear-cache-clicked();
+    callback open-item(int);
+    callback open-album(string);
+    callback close-viewer();
+    callback viewer-prev();
+    callback viewer-next();
+    callback viewer-favorite-clicked();
+    callback visible-range-changed(int, int);
 
     title: "Zetilace Gallery";
     background: GalleryTheme.bg-page;
     min-width: 320px;
-    min-height: 520px;
+    min-height: 480px;
 
-    VerticalLayout {
-        padding-left: 20px;
-        padding-right: 20px;
-        padding-top: root.safe-area-insets.top + 16px;
-        padding-bottom: root.safe-area-insets.bottom + 8px;
-        spacing: 0px;
+    property <length> page-padding: 16px;
+    property <length> grid-width: max(120px, root.width - 2 * root.page-padding);
+    property <int> grid-columns: max(3, floor((root.grid-width / 1px + 4) / 108));
+    property <length> cell-size: (root.grid-width - 4px * (root.grid-columns - 1)) / root.grid-columns;
+    property <int> grid-rows: max(1, ceil(root.items.length / root.grid-columns));
+    property <length> grid-content-height: root.grid-rows * root.cell-size + (root.grid-rows - 1) * 4px + 16px;
+    property <length> album-content-height: root.albums.length * 84px + 8px;
+    property <int> album-rows: root.albums.length;
 
-        if root.active-tab == 3: VerticalLayout {
-            spacing: 20px;
-            Text {
-                text: "Settings";
-                color: GalleryTheme.ink-primary;
-                font-size: 30px;
-                font-weight: 700;
-            }
-            Text {
-                text: "Make Zetilace Gallery feel like yours.";
-                color: GalleryTheme.ink-muted;
-                font-size: 14px;
-            }
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: GalleryTheme.bg-page;
+
+        VerticalLayout {
+            width: 100%;
+            height: 100%;
+            spacing: 0;
+
             Rectangle {
-                height: 1px;
-                background: GalleryTheme.border-subtle;
-            }
-            Text {
-                text: "APPEARANCE";
-                color: GalleryTheme.ink-muted;
-                font-size: 12px;
-                font-weight: 700;
-            }
-            Rectangle {
-                height: 64px;
-                background: GalleryTheme.bg-elevated;
-                border-radius: 16px;
-                border-width: 1px;
-                border-color: GalleryTheme.border-subtle;
-                HorizontalLayout {
-                    padding-left: 16px;
-                    padding-right: 12px;
-                    Text {
-                        text: "Dark appearance";
-                        color: GalleryTheme.ink-primary;
-                        vertical-alignment: center;
-                        font-size: 15px;
+                vertical-stretch: 1;
+                background: transparent;
+
+                // ---- Gallery / Albums / Videos -------------------------------------
+                if root.active-tab != 3: VerticalLayout {
+                    width: 100%;
+                    height: 100%;
+                    padding-left: root.page-padding;
+                    padding-right: root.page-padding;
+                    padding-top: root.safe-area-insets.top + 10px;
+                    spacing: 10px;
+
+                    HorizontalLayout {
+                        height: 48px;
+                        spacing: 8px;
+                        cross-axis-alignment: center;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 1px;
+                            Text {
+                                text: root.active-tab == 1 ? "Albums" : root.active-tab == 2 ? "Videos" : "Gallery";
+                                color: GalleryTheme.ink-primary;
+                                font-size: 25px;
+                                font-weight: 700;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: root.subtitle;
+                                color: GalleryTheme.ink-muted;
+                                font-size: 12px;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                        }
+                        if root.active-tab != 1: IconButton {
+                            icon: @image-url("icons/sort.svg");
+                            label: "Change sort order";
+                            clicked => { root.sort-clicked(); }
+                        }
+                        IconButton {
+                            icon: @image-url("icons/refresh.svg");
+                            label: "Refresh library";
+                            enabled: !root.loading;
+                            clicked => { root.refresh-clicked(); }
+                        }
                     }
-                    Rectangle { width: 1px; background: transparent; }
-                    Rectangle {
-                        width: 48px;
-                        height: 30px;
-                        border-radius: 16px;
-                        background: root.dark-mode ? GalleryTheme.brand-accent : GalleryTheme.bg-surface;
-                        border-width: 1px;
-                        border-color: GalleryTheme.border-default;
-                        TouchArea { clicked => { root.theme-clicked(); } }
+
+                    if root.notice != "": NoticeBanner {
+                        text: root.notice;
+                        level: root.notice-level;
+                    }
+
+                    if root.access-state == 0: VerticalLayout {
+                        vertical-stretch: 1;
+                        alignment: center;
+                        cross-axis-alignment: center;
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        padding-bottom: 12px;
+                        spacing: 12px;
+
+                        IconTile {
+                            icon: @image-url("icons/shield.svg");
+                            tile-size: 92px;
+                            icon-size: 42px;
+                            accent: true;
+                        }
                         Text {
-                            text: root.dark-mode ? "●" : "○";
-                            color: root.dark-mode ? #ffffff : GalleryTheme.ink-secondary;
-                            font-size: 20px;
+                            text: "See your photos and videos";
+                            color: GalleryTheme.ink-primary;
+                            font-size: 21px;
+                            font-weight: 700;
                             horizontal-alignment: center;
-                            vertical-alignment: center;
+                            width: 100%;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: "Zetilace Gallery needs access to media stored on this device. Your files never leave your phone.";
+                            color: GalleryTheme.ink-muted;
+                            font-size: 14px;
+                            horizontal-alignment: center;
+                            width: 100%;
+                            wrap: word-wrap;
+                        }
+                        ActionButton {
+                            width: 240px;
+                            text: "Allow access";
+                            icon: @image-url("icons/shield.svg");
+                            has-icon: true;
+                            primary: true;
+                            clicked => { root.allow-access-clicked(); }
+                        }
+                        ActionButton {
+                            width: 240px;
+                            text: "Choose a folder instead";
+                            icon: @image-url("icons/folder.svg");
+                            has-icon: true;
+                            clicked => { root.choose-folder-clicked(); }
+                        }
+                        if root.notice != "": ActionButton {
+                            width: 240px;
+                            text: "Open app settings";
+                            icon: @image-url("icons/settings.svg");
+                            has-icon: true;
+                            clicked => { root.open-settings-clicked(); }
+                        }
+                        Text {
+                            text: "No account · No uploads · No tracking";
+                            color: GalleryTheme.ink-muted;
+                            font-size: 12px;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    if root.access-state != 0: Rectangle {
+                        height: 46px;
+                        border-radius: 14px;
+                        background: GalleryTheme.bg-elevated;
+                        border-width: 1px;
+                        border-color: GalleryTheme.border-subtle;
+
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 8px;
+                            spacing: 8px;
+                            cross-axis-alignment: center;
+
+                            Image {
+                                source: @image-url("icons/search.svg");
+                                width: 19px;
+                                height: 19px;
+                                colorize: GalleryTheme.ink-muted;
+                            }
+
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                height: 42px;
+                                background: transparent;
+
+                                if root.query == "": Text {
+                                    text: root.active-tab == 1 ? "Search albums" : "Search photos, videos, albums";
+                                    color: GalleryTheme.ink-muted;
+                                    font-size: 14px;
+                                    width: 100%;
+                                    height: 100%;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+
+                                TextInput {
+                                    width: 100%;
+                                    height: 100%;
+                                    text <=> root.query;
+                                    font-size: 14px;
+                                    color: GalleryTheme.ink-primary;
+                                    vertical-alignment: center;
+                                    input-type: text;
+                                    edited => { root.search-changed(root.query); }
+                                    accepted => { root.search-changed(root.query); }
+                                }
+                            }
+
+                            if root.query != "": Rectangle {
+                                width: 32px;
+                                height: 32px;
+                                border-radius: 16px;
+                                background: GalleryTheme.bg-surface;
+                                CenteredIcon {
+                                    icon: @image-url("icons/close.svg");
+                                    icon-size: 15px;
+                                    icon-color: GalleryTheme.ink-secondary;
+                                }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.clear-search-clicked(); }
+                                }
+                            }
+                        }
+                    }
+
+                    if root.access-state != 0 && root.active-tab == 0: HorizontalLayout {
+                        height: 34px;
+                        spacing: 6px;
+
+                        for chip in 5: Rectangle {
+                            height: 34px;
+                            horizontal-stretch: 1;
+                            border-radius: 17px;
+                            background: root.active-filter == chip
+                                ? GalleryTheme.brand-accent-soft
+                                : GalleryTheme.bg-elevated;
+                            border-width: 1px;
+                            border-color: root.active-filter == chip
+                                ? GalleryTheme.brand-accent
+                                : GalleryTheme.border-subtle;
+
+                            Text {
+                                text: chip == 0
+                                    ? "All"
+                                    : chip == 1
+                                        ? "Photos"
+                                        : chip == 2
+                                            ? "Videos"
+                                            : chip == 3
+                                                ? "GIFs"
+                                                : "Favorites";
+                                color: root.active-filter == chip
+                                    ? GalleryTheme.brand-accent-text
+                                    : GalleryTheme.ink-secondary;
+                                font-size: 11px;
+                                font-weight: root.active-filter == chip ? 600 : 400;
+                                width: 100%;
+                                height: 100%;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.filter-changed(chip); }
+                            }
+                        }
+                    }
+
+                    if root.access-state != 0 && root.access-state == 2 && root.visible-count > 0: Rectangle {
+                        height: 46px;
+                        border-radius: 12px;
+                        background: GalleryTheme.status-warn-bg;
+
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 8px;
+                            spacing: 8px;
+                            cross-axis-alignment: center;
+
+                            Image {
+                                source: @image-url("icons/info.svg");
+                                width: 17px;
+                                height: 17px;
+                                colorize: GalleryTheme.status-warn;
+                            }
+                            Text {
+                                text: "Selected items only";
+                                color: GalleryTheme.status-warn;
+                                font-size: 12px;
+                                font-weight: 500;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                            Rectangle {
+                                width: 72px;
+                                height: 30px;
+                                border-radius: 15px;
+                                background: GalleryTheme.bg-elevated;
+                                border-width: 1px;
+                                border-color: GalleryTheme.border-subtle;
+
+                                Text {
+                                    text: "Manage";
+                                    color: GalleryTheme.ink-primary;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    width: 100%;
+                                    height: 100%;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.allow-access-clicked(); }
+                                }
+                            }
+                        }
+                    }
+
+                    if root.access-state != 0 && root.active-tab == 1: Rectangle {
+                        vertical-stretch: 1;
+                        background: transparent;
+
+                        if root.albums.length == 0: VerticalLayout {
+                            width: 100%;
+                            height: 100%;
+                            alignment: center;
+                            cross-axis-alignment: center;
+                            padding-left: 20px;
+                            padding-right: 20px;
+                            spacing: 12px;
+
+                            IconTile {
+                                icon: @image-url("icons/folder.svg");
+                                tile-size: 84px;
+                                icon-size: 38px;
+                                accent: true;
+                            }
+                            Text {
+                                text: root.query != "" ? "No matching albums" : "No albums yet";
+                                color: GalleryTheme.ink-primary;
+                                font-size: 20px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                            }
+                            Text {
+                                text: root.query != ""
+                                    ? "Try a different album name or clear your search."
+                                    : root.access-state == 2
+                                        ? "You've allowed access to selected items only. Allow full access or pick a folder to browse albums."
+                                        : root.access-state == 3
+                                            ? "This folder has no supported photos or videos. Try another folder."
+                                            : "Albums appear automatically from folders that contain photos or videos.";
+                                color: GalleryTheme.ink-muted;
+                                font-size: 14px;
+                                horizontal-alignment: center;
+                                width: 100%;
+                                wrap: word-wrap;
+                            }
+                            if root.query != "": ActionButton {
+                                width: 210px;
+                                text: "Clear search";
+                                icon: @image-url("icons/close.svg");
+                                has-icon: true;
+                                primary: true;
+                                clicked => { root.clear-search-clicked(); }
+                            }
+                            if root.query == "" && root.access-state == 2: ActionButton {
+                                width: 230px;
+                                text: "Allow full access";
+                                icon: @image-url("icons/shield.svg");
+                                has-icon: true;
+                                primary: true;
+                                clicked => { root.allow-access-clicked(); }
+                            }
+                            if root.query == "" && root.access-state == 3: ActionButton {
+                                width: 230px;
+                                text: "Choose another folder";
+                                icon: @image-url("icons/folder.svg");
+                                has-icon: true;
+                                primary: true;
+                                clicked => { root.choose-folder-clicked(); }
+                            }
+                            if root.query == "" && (root.access-state == 1 || root.access-state == 2): ActionButton {
+                                width: 230px;
+                                text: "Choose a folder";
+                                icon: @image-url("icons/folder.svg");
+                                has-icon: true;
+                                primary: root.access-state == 1;
+                                clicked => { root.choose-folder-clicked(); }
+                            }
+                            if root.query == "" && root.access-state == 1: ActionButton {
+                                width: 230px;
+                                text: "Refresh library";
+                                icon: @image-url("icons/refresh.svg");
+                                has-icon: true;
+                                clicked => { root.refresh-clicked(); }
+                            }
+                        }
+
+                        if root.albums.length > 0: Rectangle {
+                            width: 100%;
+                            height: 100%;
+                            background: transparent;
+
+                            album-scroll := ScrollView {
+                                width: 100%;
+                                height: 100%;
+                                horizontal-scrollbar-policy: always-off;
+                                vertical-scrollbar-policy: always-off;
+                                content-width: self.visible-width;
+                                content-height: root.album-content-height;
+
+                            album-list := VerticalLayout {
+                                x: 0;
+                                y: 0;
+                                width: album-scroll.visible-width;
+                                height: root.album-content-height;
+                                spacing: 10px;
+
+                                for album[index] in root.albums: Rectangle {
+                                    width: 100%;
+                                    height: 74px;
+                                    border-radius: 16px;
+                                    background: GalleryTheme.bg-elevated;
+                                    border-width: 1px;
+                                    border-color: GalleryTheme.border-subtle;
+
+                                    HorizontalLayout {
+                                        padding-left: 10px;
+                                        padding-right: 12px;
+                                        spacing: 12px;
+                                        cross-axis-alignment: center;
+
+                                        Rectangle {
+                                            width: 54px;
+                                            height: 54px;
+                                            border-radius: 12px;
+                                            clip: true;
+                                            background: GalleryTheme.bg-surface;
+
+                                            if album.has-cover: Image {
+                                                width: 100%;
+                                                height: 100%;
+                                                source: album.cover;
+                                                image-fit: cover;
+                                            }
+                                            if !album.has-cover: CenteredIcon {
+                                                icon: @image-url("icons/folder.svg");
+                                                icon-size: 24px;
+                                                icon-color: GalleryTheme.ink-muted;
+                                            }
+                                        }
+
+                                        VerticalLayout {
+                                            horizontal-stretch: 1;
+                                            alignment: center;
+                                            spacing: 2px;
+                                            Text {
+                                                text: album.name;
+                                                color: GalleryTheme.ink-primary;
+                                                font-size: 15px;
+                                                font-weight: 600;
+                                                horizontal-stretch: 1;
+                                                overflow: elide;
+                                            }
+                                            Text {
+                                                text: album.count == 1 ? "1 item" : "\{album.count} items";
+                                                color: GalleryTheme.ink-muted;
+                                                font-size: 12px;
+                                            }
+                                        }
+
+                                        Image {
+                                            source: @image-url("icons/chevron-right.svg");
+                                            width: 18px;
+                                            height: 18px;
+                                            colorize: GalleryTheme.ink-muted;
+                                        }
+                                    }
+
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.open-album(album.name); }
+                                    }
+                                }
+                            }
+                            }
+                        }
+                    }
+
+                    if root.access-state != 0 && root.active-tab != 1: Rectangle {
+                        vertical-stretch: 1;
+                        background: transparent;
+
+                        if root.visible-count == 0: VerticalLayout {
+                            width: 100%;
+                            height: 100%;
+                            alignment: center;
+                            cross-axis-alignment: center;
+                            padding-left: 20px;
+                            padding-right: 20px;
+                            spacing: 12px;
+
+                            if root.query != "": IconTile {
+                                icon: @image-url("icons/search.svg");
+                                tile-size: 84px;
+                                icon-size: 36px;
+                                accent: true;
+                            }
+                            if root.query == "" && (root.active-tab == 2 || (root.active-tab == 0 && root.active-filter == 0)): IconTile {
+                                icon: @image-url("icons/gallery.svg");
+                                tile-size: 84px;
+                                icon-size: 36px;
+                                accent: true;
+                            }
+                            if root.query == "" && root.active-tab == 0 && (root.active-filter == 1 || root.active-filter == 3): IconTile {
+                                icon: @image-url("icons/image.svg");
+                                tile-size: 84px;
+                                icon-size: 36px;
+                                accent: true;
+                            }
+                            if root.query == "" && root.active-tab == 0 && root.active-filter == 4: IconTile {
+                                icon: @image-url("icons/heart.svg");
+                                tile-size: 84px;
+                                icon-size: 36px;
+                                accent: true;
+                            }
+
+                            Text {
+                                text: root.query != ""
+                                    ? "No matching media"
+                                    : root.active-tab == 0 && root.active-filter == 4
+                                        ? "No favorites yet"
+                                        : root.active-tab == 2
+                                            ? "No videos yet"
+                                            : root.active-tab == 0 && root.active-filter == 1
+                                                ? "No photos yet"
+                                                : root.active-tab == 0 && root.active-filter == 3
+                                                    ? "No GIFs yet"
+                                                    : root.source == "folder"
+                                                        ? "This folder is empty"
+                                                        : "No photos or videos yet";
+                                color: GalleryTheme.ink-primary;
+                                font-size: 20px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                width: 100%;
+                                wrap: word-wrap;
+                            }
+                            Text {
+                                text: root.query != ""
+                                    ? "Try a different filename or album, or clear your search."
+                                    : root.active-tab == 0 && root.active-filter == 4
+                                        ? "Tap the heart on any photo or video to keep it here."
+                                        : root.access-state == 2
+                                            ? "You've allowed access to selected items only. Allow full access or choose a folder."
+                                            : root.source == "folder"
+                                                ? "Choose another folder or refresh to check again."
+                                                : "Take a photo or save a video, then refresh. You can also browse a folder directly.";
+                                color: GalleryTheme.ink-muted;
+                                font-size: 14px;
+                                horizontal-alignment: center;
+                                width: 100%;
+                                wrap: word-wrap;
+                            }
+
+                            if root.query != "": ActionButton {
+                                width: 200px;
+                                text: "Clear search";
+                                icon: @image-url("icons/close.svg");
+                                has-icon: true;
+                                primary: true;
+                                clicked => { root.clear-search-clicked(); }
+                            }
+                            if root.query == "" && root.active-tab == 0 && root.active-filter == 4: ActionButton {
+                                width: 210px;
+                                text: "Show all media";
+                                icon: @image-url("icons/gallery.svg");
+                                has-icon: true;
+                                primary: true;
+                                clicked => { root.filter-changed(0); }
+                            }
+                            if root.query == "" && root.active-tab == 0 && (root.active-filter == 1 || root.active-filter == 3): ActionButton {
+                                width: 210px;
+                                text: "Show all media";
+                                icon: @image-url("icons/gallery.svg");
+                                has-icon: true;
+                                primary: true;
+                                clicked => { root.filter-changed(0); }
+                            }
+                            if root.query == "" && root.active-tab == 0 && root.active-filter == 0 && root.access-state == 2: ActionButton {
+                                width: 230px;
+                                text: "Allow full access";
+                                icon: @image-url("icons/shield.svg");
+                                has-icon: true;
+                                primary: true;
+                                clicked => { root.allow-access-clicked(); }
+                            }
+                            if root.query == "" && ((root.active-tab == 0 && root.active-filter == 0) || root.active-tab == 2) && root.access-state != 2: ActionButton {
+                                width: 220px;
+                                text: "Refresh library";
+                                icon: @image-url("icons/refresh.svg");
+                                has-icon: true;
+                                primary: true;
+                                clicked => { root.refresh-clicked(); }
+                            }
+                            if root.query == "" && root.access-state != 2 && (root.active-tab == 2 || (root.active-tab == 0 && root.active-filter == 0)): ActionButton {
+                                width: 220px;
+                                text: "Choose a folder";
+                                icon: @image-url("icons/folder.svg");
+                                has-icon: true;
+                                clicked => { root.choose-folder-clicked(); }
+                            }
+                            if root.query == "" && root.active-tab == 2 && root.access-state == 2: ActionButton {
+                                width: 220px;
+                                text: "Allow full access";
+                                icon: @image-url("icons/shield.svg");
+                                has-icon: true;
+                                primary: true;
+                                clicked => { root.allow-access-clicked(); }
+                            }
+                        }
+
+                        if root.visible-count > 0: Rectangle {
+                            width: 100%;
+                            height: 100%;
+                            background: transparent;
+
+                            grid-scroll := ScrollView {
+                                width: 100%;
+                                height: 100%;
+                                horizontal-scrollbar-policy: always-off;
+                                vertical-scrollbar-policy: always-off;
+                                content-width: self.visible-width;
+                                content-height: root.grid-content-height;
+
+                                property <int> window-start: floor(max(0px, -self.content-y) / (root.cell-size + 4px)) * root.grid-columns;
+                                property <int> window-end: min(root.items.length, ceil((max(0px, -self.content-y) + self.visible-height) / (root.cell-size + 4px)) * root.grid-columns);
+                                changed window-start => { root.visible-range-changed(self.window-start, self.window-end); }
+                                changed window-end => { root.visible-range-changed(self.window-start, self.window-end); }
+                                init => { root.visible-range-changed(self.window-start, self.window-end); }
+
+                            grid-layer := Rectangle {
+                                x: 0;
+                                y: 0;
+                                width: grid-scroll.visible-width;
+                                height: root.grid-content-height;
+                                background: transparent;
+
+                                FlexboxLayout {
+                                    width: 100%;
+                                    height: 100%;
+                                    spacing: 4px;
+                                    alignment: start;
+                                    cross-axis-line-alignment: start;
+
+                                    for item[index] in root.items: Rectangle {
+                                        width: root.cell-size;
+                                        height: root.cell-size;
+                                        border-radius: 10px;
+                                        clip: true;
+                                        background: GalleryTheme.bg-surface;
+
+                                        if item.has-thumb: Image {
+                                            width: 100%;
+                                            height: 100%;
+                                            source: item.thumbnail;
+                                            image-fit: cover;
+                                        }
+                                        if !item.has-thumb: CenteredIcon {
+                                            icon: item.kind == "video" ? @image-url("icons/video.svg") : @image-url("icons/image.svg");
+                                            icon-size: 30px;
+                                            icon-color: GalleryTheme.ink-muted;
+                                        }
+
+                                        if item.kind != "photo": Rectangle {
+                                            x: 6px;
+                                            y: 6px;
+                                            height: 22px;
+                                            border-radius: 11px;
+                                            background: GalleryTheme.scrim;
+
+                                            HorizontalLayout {
+                                                padding-left: 6px;
+                                                padding-right: 8px;
+                                                spacing: 4px;
+                                                cross-axis-alignment: center;
+
+                                                if item.kind == "video": Image {
+                                                    source: @image-url("icons/play.svg");
+                                                    width: 11px;
+                                                    height: 11px;
+                                                    colorize: #ffffff;
+                                                }
+                                                Text {
+                                                    text: item.kind == "video" ? "Video" : "GIF";
+                                                    color: #ffffff;
+                                                    font-size: 10px;
+                                                    font-weight: 600;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+                                        }
+
+                                        if item.favorite: Rectangle {
+                                            x: parent.width - self.width - 6px;
+                                            y: 6px;
+                                            width: 24px;
+                                            height: 24px;
+                                            border-radius: 12px;
+                                            background: GalleryTheme.scrim;
+
+                                            CenteredIcon {
+                                                icon: @image-url("icons/heart-filled.svg");
+                                                icon-size: 13px;
+                                                icon-color: #ffffff;
+                                            }
+                                        }
+
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.open-item(index); }
+                                        }
+                                    }
+                                }
+                            }
+                            }
                         }
                     }
                 }
-                TouchArea { clicked => { root.theme-clicked(); } }
-            }
-            Text {
-                text: "STORAGE";
-                color: GalleryTheme.ink-muted;
-                font-size: 12px;
-                font-weight: 700;
-            }
-            Rectangle {
-                height: 86px;
-                background: GalleryTheme.bg-elevated;
-                border-radius: 16px;
-                border-width: 1px;
-                border-color: GalleryTheme.border-subtle;
-                VerticalLayout {
-                    padding-left: 16px;
-                    padding-right: 16px;
-                    padding-top: 12px;
-                    padding-bottom: 12px;
-                    spacing: 5px;
-                    Text { text: "Indexed media"; color: GalleryTheme.ink-primary; font-size: 15px; }
-                    Text {
-                        text: root.media-count + " items · Photos, videos and GIFs";
-                        color: GalleryTheme.ink-muted;
-                        font-size: 13px;
+
+                // ---- Settings ------------------------------------------------------
+                if root.active-tab == 3: VerticalLayout {
+                    width: 100%;
+                    height: 100%;
+                    padding-top: root.safe-area-insets.top + 10px;
+                    spacing: 10px;
+
+                    HorizontalLayout {
+                        height: 48px;
+                        padding-left: root.page-padding;
+                        padding-right: root.page-padding;
+                        cross-axis-alignment: center;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 1px;
+                            Text {
+                                text: "Settings";
+                                color: GalleryTheme.ink-primary;
+                                font-size: 25px;
+                                font-weight: 700;
+                            }
+                            Text {
+                                text: root.subtitle;
+                                color: GalleryTheme.ink-muted;
+                                font-size: 12px;
+                            }
+                        }
+                    }
+
+                    if root.notice != "": HorizontalLayout {
+                        padding-left: root.page-padding;
+                        padding-right: root.page-padding;
+                        NoticeBanner {
+                            text: root.notice;
+                            level: root.notice-level;
+                            horizontal-stretch: 1;
+                        }
+                    }
+
+                    settings-scroll := ScrollView {
+                        width: 100%;
+                        vertical-stretch: 1;
+                        horizontal-scrollbar-policy: always-off;
+                        vertical-scrollbar-policy: always-off;
+                        content-width: self.visible-width;
+                        content-height: settings-holder.height;
+
+                        settings-holder := Rectangle {
+                            width: settings-scroll.visible-width;
+                            height: settings-content.preferred-height;
+                            background: transparent;
+
+                            settings-content := VerticalLayout {
+                                width: 100%;
+                                padding-left: root.page-padding;
+                                padding-right: root.page-padding;
+                                padding-top: 2px;
+                                padding-bottom: 28px;
+                                spacing: 12px;
+
+                                Text {
+                                    text: "ACCESS";
+                                    color: GalleryTheme.ink-muted;
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    letter-spacing: 0.8px;
+                                }
+
+                                Rectangle {
+                                    height: 176px;
+                                    border-radius: 18px;
+                                    background: GalleryTheme.bg-elevated;
+                                    border-width: 1px;
+                                    border-color: GalleryTheme.border-subtle;
+
+                                    VerticalLayout {
+                                        padding: 14px;
+                                        spacing: 10px;
+
+                                        HorizontalLayout {
+                                            height: 48px;
+                                            spacing: 12px;
+                                            cross-axis-alignment: center;
+
+                                            IconTile {
+                                                icon: @image-url("icons/shield.svg");
+                                                tile-size: 44px;
+                                                icon-size: 22px;
+                                                accent: root.access-state == 0 || root.access-state == 2;
+                                            }
+                                            VerticalLayout {
+                                                horizontal-stretch: 1;
+                                                alignment: center;
+                                                spacing: 2px;
+                                                Text {
+                                                    text: root.access-state == 0
+                                                        ? "No media access"
+                                                        : root.access-state == 2
+                                                            ? "Selected photos only"
+                                                            : root.access-state == 3
+                                                                ? "Folder access"
+                                                                : "Full library access";
+                                                    color: GalleryTheme.ink-primary;
+                                                    font-size: 15px;
+                                                    font-weight: 600;
+                                                    horizontal-stretch: 1;
+                                                    overflow: elide;
+                                                }
+                                                Text {
+                                                    text: root.access-state == 0
+                                                        ? "Choose a folder or allow access."
+                                                        : root.access-state == 2
+                                                            ? "Only the items you selected are visible."
+                                                            : root.access-state == 3
+                                                                ? "Browsing a folder picked with the system picker."
+                                                                : "Browsing photos and videos on this device.";
+                                                    color: GalleryTheme.ink-muted;
+                                                    font-size: 12px;
+                                                    horizontal-stretch: 1;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                        }
+
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            height: 44px;
+
+                                            if root.access-state == 0: ActionButton {
+                                                text: "Allow access";
+                                                icon: @image-url("icons/shield.svg");
+                                                has-icon: true;
+                                                primary: true;
+                                                clicked => { root.allow-access-clicked(); }
+                                            }
+                                            if root.access-state == 2: ActionButton {
+                                                text: "Allow full access";
+                                                icon: @image-url("icons/shield.svg");
+                                                has-icon: true;
+                                                primary: true;
+                                                clicked => { root.allow-access-clicked(); }
+                                            }
+                                            if root.access-state == 1: ActionButton {
+                                                text: "Refresh library";
+                                                icon: @image-url("icons/refresh.svg");
+                                                has-icon: true;
+                                                primary: true;
+                                                clicked => { root.refresh-clicked(); }
+                                            }
+                                            if root.access-state == 3: ActionButton {
+                                                text: "Change folder";
+                                                icon: @image-url("icons/folder.svg");
+                                                has-icon: true;
+                                                primary: true;
+                                                clicked => { root.choose-folder-clicked(); }
+                                            }
+                                            if root.access-state == 3: ActionButton {
+                                                text: "Clear folder";
+                                                icon: @image-url("icons/trash.svg");
+                                                has-icon: true;
+                                                clicked => { root.clear-folder-clicked(); }
+                                            }
+                                            if root.access-state != 3: ActionButton {
+                                                text: root.access-state == 0 ? "Choose folder" : "Choose a folder";
+                                                icon: @image-url("icons/folder.svg");
+                                                has-icon: true;
+                                                clicked => { root.choose-folder-clicked(); }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            height: 36px;
+                                            border-radius: 12px;
+                                            background: GalleryTheme.bg-surface;
+
+                                            Text {
+                                                text: "Open app settings";
+                                                color: GalleryTheme.ink-secondary;
+                                                font-size: 13px;
+                                                font-weight: 500;
+                                                width: 100%;
+                                                height: 100%;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                            TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => { root.open-settings-clicked(); }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    text: "APPEARANCE";
+                                    color: GalleryTheme.ink-muted;
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    letter-spacing: 0.8px;
+                                }
+
+                                Rectangle {
+                                    height: 72px;
+                                    border-radius: 18px;
+                                    background: GalleryTheme.bg-elevated;
+                                    border-width: 1px;
+                                    border-color: GalleryTheme.border-subtle;
+
+                                    HorizontalLayout {
+                                        padding-left: 14px;
+                                        padding-right: 14px;
+                                        spacing: 12px;
+                                        cross-axis-alignment: center;
+
+                                        IconTile {
+                                            icon: @image-url("icons/moon.svg");
+                                            tile-size: 40px;
+                                            icon-size: 20px;
+                                        }
+                                        VerticalLayout {
+                                            horizontal-stretch: 1;
+                                            alignment: center;
+                                            spacing: 2px;
+                                            Text {
+                                                text: "Dark appearance";
+                                                color: GalleryTheme.ink-primary;
+                                                font-size: 15px;
+                                                font-weight: 500;
+                                                horizontal-stretch: 1;
+                                            }
+                                            Text {
+                                                text: "A calmer palette for low light";
+                                                color: GalleryTheme.ink-muted;
+                                                font-size: 12px;
+                                                horizontal-stretch: 1;
+                                                overflow: elide;
+                                            }
+                                        }
+                                        Rectangle {
+                                            width: 48px;
+                                            height: 28px;
+                                            border-radius: 14px;
+                                            background: root.dark-mode ? GalleryTheme.brand-accent : GalleryTheme.bg-surface;
+                                            border-width: 1px;
+                                            border-color: root.dark-mode ? GalleryTheme.brand-accent : GalleryTheme.border-default;
+
+                                            Rectangle {
+                                                width: 22px;
+                                                height: 22px;
+                                                y: 3px;
+                                                x: root.dark-mode ? 48px - self.width - 3px : 3px;
+                                                border-radius: 11px;
+                                                background: #ffffff;
+                                                animate x { duration: 150ms; easing: ease-out; }
+                                            }
+                                        }
+                                    }
+
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.theme-clicked(); }
+                                    }
+                                }
+
+                                Text {
+                                    text: "LIBRARY";
+                                    color: GalleryTheme.ink-muted;
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    letter-spacing: 0.8px;
+                                }
+
+                                Rectangle {
+                                    height: 182px;
+                                    border-radius: 18px;
+                                    background: GalleryTheme.bg-elevated;
+                                    border-width: 1px;
+                                    border-color: GalleryTheme.border-subtle;
+
+                                    VerticalLayout {
+                                        padding-top: 4px;
+                                        padding-bottom: 4px;
+                                        spacing: 0;
+
+                                        HorizontalLayout {
+                                            height: 60px;
+                                            padding-left: 14px;
+                                            padding-right: 14px;
+                                            spacing: 12px;
+                                            cross-axis-alignment: center;
+
+                                            IconTile {
+                                                icon: @image-url("icons/gallery.svg");
+                                                tile-size: 36px;
+                                                icon-size: 18px;
+                                            }
+                                            VerticalLayout {
+                                                horizontal-stretch: 1;
+                                                alignment: center;
+                                                spacing: 2px;
+                                                Text {
+                                                    text: "Media library";
+                                                    color: GalleryTheme.ink-primary;
+                                                    font-size: 14px;
+                                                    font-weight: 500;
+                                                }
+                                                Text {
+                                                    text: "\{root.total-count} items · \{root.photo-count} photos · \{root.video-count} videos · \{root.gif-count} GIFs";
+                                                    color: GalleryTheme.ink-muted;
+                                                    font-size: 11px;
+                                                    horizontal-stretch: 1;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            height: 1px;
+                                            background: GalleryTheme.border-subtle;
+                                        }
+
+                                        HorizontalLayout {
+                                            height: 56px;
+                                            padding-left: 14px;
+                                            padding-right: 10px;
+                                            spacing: 12px;
+                                            cross-axis-alignment: center;
+
+                                            IconTile {
+                                                icon: @image-url("icons/refresh.svg");
+                                                tile-size: 36px;
+                                                icon-size: 18px;
+                                            }
+                                            VerticalLayout {
+                                                horizontal-stretch: 1;
+                                                alignment: center;
+                                                spacing: 2px;
+                                                Text {
+                                                    text: "Refresh library";
+                                                    color: GalleryTheme.ink-primary;
+                                                    font-size: 14px;
+                                                    font-weight: 500;
+                                                }
+                                                Text {
+                                                    text: root.loading ? "Scanning your library…" : "Scan for new photos and videos";
+                                                    color: GalleryTheme.ink-muted;
+                                                    font-size: 11px;
+                                                    horizontal-stretch: 1;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                            IconButton {
+                                                icon: @image-url("icons/refresh.svg");
+                                                label: "Refresh library";
+                                                button-size: 36px;
+                                                icon-size: 17px;
+                                                bordered: false;
+                                                button-background: GalleryTheme.bg-surface;
+                                                enabled: !root.loading;
+                                                clicked => { root.refresh-clicked(); }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            height: 1px;
+                                            background: GalleryTheme.border-subtle;
+                                        }
+
+                                        HorizontalLayout {
+                                            height: 56px;
+                                            padding-left: 14px;
+                                            padding-right: 10px;
+                                            spacing: 12px;
+                                            cross-axis-alignment: center;
+
+                                            IconTile {
+                                                icon: @image-url("icons/trash.svg");
+                                                tile-size: 36px;
+                                                icon-size: 18px;
+                                            }
+                                            VerticalLayout {
+                                                horizontal-stretch: 1;
+                                                alignment: center;
+                                                spacing: 2px;
+                                                Text {
+                                                    text: "Clear thumbnail cache";
+                                                    color: GalleryTheme.ink-primary;
+                                                    font-size: 14px;
+                                                    font-weight: 500;
+                                                }
+                                                Text {
+                                                    text: "Release loaded preview images";
+                                                    color: GalleryTheme.ink-muted;
+                                                    font-size: 11px;
+                                                    horizontal-stretch: 1;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                            IconButton {
+                                                icon: @image-url("icons/trash.svg");
+                                                label: "Clear thumbnail cache";
+                                                button-size: 36px;
+                                                icon-size: 17px;
+                                                bordered: false;
+                                                button-background: GalleryTheme.bg-surface;
+                                                clicked => { root.clear-cache-clicked(); }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    text: "ABOUT";
+                                    color: GalleryTheme.ink-muted;
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    letter-spacing: 0.8px;
+                                }
+
+                                Rectangle {
+                                    height: 112px;
+                                    border-radius: 18px;
+                                    background: GalleryTheme.bg-surface;
+
+                                    VerticalLayout {
+                                        padding: 14px;
+                                        spacing: 5px;
+
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            cross-axis-alignment: center;
+                                            Image {
+                                                source: @image-url("icons/shield.svg");
+                                                width: 18px;
+                                                height: 18px;
+                                                colorize: GalleryTheme.brand-accent-text;
+                                            }
+                                            Text {
+                                                text: "Zetilace Gallery";
+                                                color: GalleryTheme.ink-primary;
+                                                font-size: 15px;
+                                                font-weight: 700;
+                                            }
+                                        }
+                                        Text {
+                                            text: "Version 0.1.0 · Built with Rust + Slint";
+                                            color: GalleryTheme.ink-muted;
+                                            font-size: 12px;
+                                        }
+                                        Text {
+                                            text: "Private by design · Works offline · No tracking";
+                                            color: GalleryTheme.ink-muted;
+                                            font-size: 12px;
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
+
+            // ---- Bottom navigation -------------------------------------------------
             Rectangle {
-                height: 56px;
+                height: 64px + root.safe-area-insets.bottom;
                 background: GalleryTheme.bg-elevated;
-                border-radius: 16px;
-                border-width: 1px;
-                border-color: GalleryTheme.border-subtle;
+
+                Rectangle {
+                    x: 0;
+                    y: 0;
+                    width: 100%;
+                    height: 1px;
+                    background: GalleryTheme.border-subtle;
+                }
+
                 HorizontalLayout {
-                    padding-left: 16px;
-                    padding-right: 16px;
-                    Text { text: "Clear thumbnail cache"; color: GalleryTheme.ink-primary; vertical-alignment: center; font-size: 14px; }
-                    Rectangle { width: 1px; background: transparent; }
-                    Text { text: "⌫"; color: GalleryTheme.brand-accent-text; vertical-alignment: center; font-size: 20px; }
+                    x: 10px;
+                    y: 6px;
+                    width: parent.width - 20px;
+                    height: 52px;
+                    spacing: 4px;
+
+                    for tab in 4: Rectangle {
+                        horizontal-stretch: 1;
+                        height: 52px;
+                        border-radius: 16px;
+                        background: root.active-tab == tab ? GalleryTheme.brand-accent-soft : transparent;
+
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+
+                            HorizontalLayout {
+                                height: 22px;
+                                alignment: center;
+
+                                if tab == 0: Image {
+                                    source: @image-url("icons/gallery.svg");
+                                    width: 21px;
+                                    height: 21px;
+                                    colorize: root.active-tab == tab ? GalleryTheme.brand-accent-text : GalleryTheme.ink-muted;
+                                }
+                                if tab == 1: Image {
+                                    source: @image-url("icons/albums.svg");
+                                    width: 21px;
+                                    height: 21px;
+                                    colorize: root.active-tab == tab ? GalleryTheme.brand-accent-text : GalleryTheme.ink-muted;
+                                }
+                                if tab == 2: Image {
+                                    source: @image-url("icons/video.svg");
+                                    width: 21px;
+                                    height: 21px;
+                                    colorize: root.active-tab == tab ? GalleryTheme.brand-accent-text : GalleryTheme.ink-muted;
+                                }
+                                if tab == 3: Image {
+                                    source: @image-url("icons/settings.svg");
+                                    width: 21px;
+                                    height: 21px;
+                                    colorize: root.active-tab == tab ? GalleryTheme.brand-accent-text : GalleryTheme.ink-muted;
+                                }
+                            }
+                            Text {
+                                text: tab == 0 ? "Gallery" : tab == 1 ? "Albums" : tab == 2 ? "Videos" : "Settings";
+                                color: root.active-tab == tab ? GalleryTheme.brand-accent-text : GalleryTheme.ink-muted;
+                                font-size: 11px;
+                                font-weight: root.active-tab == tab ? 600 : 400;
+                                horizontal-alignment: center;
+                            }
+                        }
+
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.navigate(tab); }
+                        }
+                    }
                 }
-                TouchArea { clicked => { root.clear-cache-clicked(); } }
-            }
-            Rectangle {
-                height: 88px;
-                background: GalleryTheme.bg-surface;
-                border-radius: 16px;
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 5px;
-                    Text { text: "Zetilace Gallery"; color: GalleryTheme.ink-primary; font-weight: 700; font-size: 15px; }
-                    Text { text: "Version 0.1.0 · Built with Rust + Slint"; color: GalleryTheme.ink-muted; font-size: 12px; }
-                    Text { text: "Private by design · Works offline"; color: GalleryTheme.ink-muted; font-size: 12px; }
-                }
-            }
-            Rectangle { height: 1px; background: transparent; }
-            Text {
-                text: root.notice;
-                color: GalleryTheme.brand-accent-text;
-                font-size: 13px;
-                wrap: word-wrap;
             }
         }
 
-        if root.active-tab != 3: VerticalLayout {
-            spacing: 16px;
-            HorizontalLayout {
-                spacing: 8px;
-                VerticalLayout {
-                    spacing: 2px;
-                    Text {
-                        text: root.active-tab == 1 ? "Albums" : root.active-tab == 2 ? "Videos" : "Your moments";
-                        color: GalleryTheme.ink-primary;
-                        font-size: 28px;
-                        font-weight: 700;
-                    }
-                    Text {
-                        text: root.media-count == 0 ? "A little space for your memories" : root.media-count + " memories, close at hand";
-                        color: GalleryTheme.ink-muted;
-                        font-size: 13px;
-                    }
-                }
-                Rectangle { width: 1px; background: transparent; }
-                Rectangle {
-                    width: 44px;
-                    height: 44px;
-                    background: GalleryTheme.bg-surface;
-                    border-radius: 15px;
-                    Text { text: "↻"; color: GalleryTheme.ink-primary; font-size: 23px; horizontal-alignment: center; vertical-alignment: center; }
-                    TouchArea { clicked => { root.refresh-clicked(); } }
-                }
+        // ---- Full-screen viewer overlay ---------------------------------------------
+        if root.viewer-open: Rectangle {
+            x: 0;
+            y: 0;
+            width: 100%;
+            height: 100%;
+            background: GalleryTheme.viewer-bg;
+
+            TouchArea {
+                width: 100%;
+                height: 100%;
             }
 
-            Rectangle {
-                height: 48px;
-                background: GalleryTheme.bg-elevated;
-                border-radius: 15px;
-                border-width: 1px;
-                border-color: GalleryTheme.border-subtle;
+            VerticalLayout {
+                width: 100%;
+                height: 100%;
+                padding-top: root.safe-area-insets.top;
+                padding-bottom: root.safe-area-insets.bottom;
+                spacing: 0;
+
                 HorizontalLayout {
-                    padding-left: 13px;
+                    height: 58px;
+                    padding-left: 10px;
+                    padding-right: 10px;
                     spacing: 10px;
-                    Text { text: "⌕"; color: GalleryTheme.ink-muted; font-size: 24px; vertical-alignment: center; }
-                    LineEdit {
-                        text <=> root.query;
-                        placeholder-text: "Search photos, videos, albums";
-                        font-size: 14px;
-                        edited => { root.search-changed(root.query); }
+                    cross-axis-alignment: center;
+
+                    IconButton {
+                        icon: @image-url("icons/close.svg");
+                        label: "Close viewer";
+                        button-size: 42px;
+                        icon-size: 22px;
+                        bordered: false;
+                        button-background: GalleryTheme.viewer-surface;
+                        icon-color: GalleryTheme.viewer-ink;
+                        clicked => { root.close-viewer(); }
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 2px;
+                        Text {
+                            text: root.viewer-name;
+                            color: GalleryTheme.viewer-ink;
+                            font-size: 15px;
+                            font-weight: 600;
+                            horizontal-stretch: 1;
+                            horizontal-alignment: center;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: root.viewer-album;
+                            color: GalleryTheme.viewer-muted;
+                            font-size: 11px;
+                            horizontal-stretch: 1;
+                            horizontal-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+
+                    IconButton {
+                        icon: root.viewer-favorite ? @image-url("icons/heart-filled.svg") : @image-url("icons/heart.svg");
+                        label: root.viewer-favorite ? "Remove from favorites" : "Add to favorites";
+                        button-size: 42px;
+                        icon-size: 21px;
+                        bordered: false;
+                        button-background: GalleryTheme.viewer-surface;
+                        icon-color: root.viewer-favorite ? GalleryTheme.brand-accent-text : GalleryTheme.viewer-ink;
+                        clicked => { root.viewer-favorite-clicked(); }
                     }
                 }
-            }
 
-            if root.active-tab != 1: HorizontalLayout {
-                spacing: 8px;
-                for filter_index in 4: Rectangle {
-                    height: 34px;
-                    background: root.active-filter == filter_index ? GalleryTheme.brand-accent-soft : GalleryTheme.bg-surface;
-                    border-radius: 17px;
-                    border-width: root.active-filter == filter_index ? 1px : 0px;
-                    border-color: GalleryTheme.brand-accent;
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: transparent;
+
+                    if root.viewer-loading && !root.viewer-has-image: VerticalLayout {
+                        width: 100%;
+                        height: 100%;
+                        alignment: center;
+                        cross-axis-alignment: center;
+                        spacing: 12px;
+
+                        Image {
+                            source: @image-url("icons/refresh.svg");
+                            width: 30px;
+                            height: 30px;
+                            colorize: GalleryTheme.viewer-muted;
+                        }
+                        Text {
+                            text: "Loading preview…";
+                            color: GalleryTheme.viewer-muted;
+                            font-size: 13px;
+                        }
+                    }
+
+                    if root.viewer-has-image: Image {
+                        width: 100%;
+                        height: 100%;
+                        source: root.viewer-image;
+                        image-fit: contain;
+                    }
+
+                    if !root.viewer-loading && !root.viewer-has-image: VerticalLayout {
+                        width: 100%;
+                        height: 100%;
+                        alignment: center;
+                        cross-axis-alignment: center;
+                        padding-left: 28px;
+                        padding-right: 28px;
+                        spacing: 12px;
+
+                        Rectangle {
+                            width: 64px;
+                            height: 64px;
+                            border-radius: 22px;
+                            background: GalleryTheme.viewer-surface;
+                            CenteredIcon {
+                                icon: @image-url("icons/info.svg");
+                                icon-size: 26px;
+                                icon-color: GalleryTheme.viewer-muted;
+                            }
+                        }
+                        Text {
+                            text: root.viewer-error != "" ? root.viewer-error : "Preview is not available for this item";
+                            color: GalleryTheme.viewer-ink;
+                            font-size: 15px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            width: 100%;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: root.viewer-meta;
+                            color: GalleryTheme.viewer-muted;
+                            font-size: 12px;
+                            horizontal-alignment: center;
+                            width: 100%;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    if root.viewer-kind == "video": Rectangle {
+                        x: 12px;
+                        y: parent.height - self.height - 12px;
+                        width: parent.width - 24px;
+                        height: 44px;
+                        border-radius: 12px;
+                        background: GalleryTheme.viewer-surface;
+
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 8px;
+                            cross-axis-alignment: center;
+
+                            Image {
+                                source: @image-url("icons/info.svg");
+                                width: 16px;
+                                height: 16px;
+                                colorize: GalleryTheme.status-warn;
+                            }
+                            Text {
+                                text: "Video playback isn't supported yet — showing a preview frame.";
+                                color: GalleryTheme.viewer-ink;
+                                font-size: 12px;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    height: 64px;
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    spacing: 12px;
+                    cross-axis-alignment: center;
+
+                    IconButton {
+                        icon: @image-url("icons/chevron-left.svg");
+                        label: "Previous item";
+                        button-size: 44px;
+                        icon-size: 22px;
+                        bordered: false;
+                        button-background: GalleryTheme.viewer-surface;
+                        icon-color: GalleryTheme.viewer-ink;
+                        enabled: root.viewer-index > 0;
+                        clicked => { root.viewer-prev(); }
+                    }
                     Text {
-                        text: filter_index == 0 ? "All" : filter_index == 1 ? "Photos" : filter_index == 2 ? "Videos" : "GIFs";
-                        color: root.active-filter == filter_index ? GalleryTheme.brand-accent-text : GalleryTheme.ink-secondary;
-                        font-size: 12px;
-                        font-weight: root.active-filter == filter_index ? 700 : 400;
+                        text: root.viewer-position;
+                        color: GalleryTheme.viewer-ink;
+                        font-size: 13px;
+                        horizontal-stretch: 1;
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }
-                    TouchArea { clicked => { root.filter-changed(filter_index); } }
-                }
-                Rectangle { width: 1px; background: transparent; }
-                Text {
-                    text: "⇅";
-                    color: GalleryTheme.ink-secondary;
-                    font-size: 20px;
-                    vertical-alignment: center;
-                    TouchArea { clicked => { root.sort-clicked(); } }
-                }
-            }
-
-            if root.notice != "": Rectangle {
-                height: 42px;
-                background: GalleryTheme.status-info-bg;
-                border-radius: 12px;
-                Text {
-                    text: root.notice;
-                    color: GalleryTheme.status-info;
-                    font-size: 12px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    wrap: word-wrap;
-                }
-            }
-
-            if root.media-count == 0: VerticalLayout {
-                alignment: center;
-                spacing: 12px;
-                Rectangle { height: 1px; background: transparent; }
-                Rectangle {
-                    width: 112px;
-                    height: 112px;
-                    background: GalleryTheme.brand-accent-soft;
-                    border-radius: 36px;
-                    Text { text: "▧"; color: GalleryTheme.brand-accent-text; font-size: 48px; horizontal-alignment: center; vertical-alignment: center; }
-                }
-                Text {
-                    text: root.query == "" ? "Your gallery is ready" : "No matching memories";
-                    color: GalleryTheme.ink-primary;
-                    font-size: 20px;
-                    font-weight: 700;
-                    horizontal-alignment: center;
-                }
-                Text {
-                    text: root.query == "" ? "Choose a folder to start browsing your photos and videos. Your files stay on this device." : "Try another name or clear your search.";
-                    color: GalleryTheme.ink-muted;
-                    font-size: 14px;
-                    horizontal-alignment: center;
-                    wrap: word-wrap;
-                }
-                Rectangle {
-                    width: 192px;
-                    height: 48px;
-                    background: GalleryTheme.brand-accent;
-                    border-radius: 15px;
-                    Text { text: "Choose a folder"; color: GalleryTheme.ink-primary; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
-                    TouchArea { clicked => { root.import-clicked(); } }
-                }
-                Text {
-                    text: "No account · No uploads · No tracking";
-                    color: GalleryTheme.ink-muted;
-                    font-size: 12px;
-                    horizontal-alignment: center;
-                }
-                Rectangle { height: 1px; background: transparent; }
-            }
-            if root.media-count > 0: Rectangle {
-                background: GalleryTheme.bg-surface;
-                border-radius: 18px;
-                Text {
-                    text: root.media-count + " indexed items. Open Settings to manage your library.";
-                    color: GalleryTheme.ink-secondary;
-                    font-size: 14px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    wrap: word-wrap;
-                }
-            }
-        }
-
-        Rectangle { height: 12px; background: transparent; }
-        Rectangle { height: 1px; background: GalleryTheme.border-subtle; }
-        HorizontalLayout {
-            height: 64px;
-            spacing: 4px;
-            for nav_index in 4: Rectangle {
-                background: transparent;
-                VerticalLayout {
-                    alignment: center;
-                    spacing: 3px;
-                    Text {
-                        text: nav_index == 0 ? "▦" : nav_index == 1 ? "▤" : nav_index == 2 ? "▷" : "⚙";
-                        color: root.active-tab == nav_index ? GalleryTheme.brand-accent-text : GalleryTheme.ink-muted;
-                        font-size: 20px;
-                        horizontal-alignment: center;
-                    }
-                    Text {
-                        text: nav_index == 0 ? "Gallery" : nav_index == 1 ? "Albums" : nav_index == 2 ? "Videos" : "Settings";
-                        color: root.active-tab == nav_index ? GalleryTheme.brand-accent-text : GalleryTheme.ink-muted;
-                        font-size: 11px;
-                        font-weight: root.active-tab == nav_index ? 700 : 400;
-                        horizontal-alignment: center;
+                    IconButton {
+                        icon: @image-url("icons/chevron-right.svg");
+                        label: "Next item";
+                        button-size: 44px;
+                        icon-size: 22px;
+                        bordered: false;
+                        button-background: GalleryTheme.viewer-surface;
+                        icon-color: GalleryTheme.viewer-ink;
+                        enabled: root.viewer-index < root.viewer-total - 1;
+                        clicked => { root.viewer-next(); }
                     }
                 }
-                TouchArea { clicked => { root.navigate(nav_index); } }
             }
         }
     }

@@ -5174,7 +5174,11 @@ name = "zetilace-gallery"
 version = "0.1.0"
 dependencies = [
  "image",
+ "jni 0.21.1",
+ "ndk-context",
  "rusqlite",
+ "serde",
+ "serde_json",
  "sha2",
  "slint",
  "slint-build",

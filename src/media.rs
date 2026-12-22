@@ -140,8 +140,9 @@ pub fn classify_media(mime_type: Option<&str>, filename: &str) -> Option<MediaKi
         let normalized = mime.to_ascii_lowercase();
         return match normalized.as_str() {
             "image/gif" => Some(MediaKind::Gif),
-            "image/jpeg" | "image/jpg" | "image/png" | "image/webp" => Some(MediaKind::Photo),
+            "image/svg+xml" => None,
             mime if mime.starts_with("video/") => Some(MediaKind::Video),
+            mime if mime.starts_with("image/") => Some(MediaKind::Photo),
             _ => None,
         };
     }
@@ -152,7 +153,9 @@ pub fn classify_media(mime_type: Option<&str>, filename: &str) -> Option<MediaKi
         .to_ascii_lowercase();
     match extension.as_str() {
         "gif" => Some(MediaKind::Gif),
-        "jpg" | "jpeg" | "png" | "webp" => Some(MediaKind::Photo),
+        "jpg" | "jpeg" | "png" | "webp" | "heic" | "heif" | "avif" | "bmp" | "tif" | "tiff" => {
+            Some(MediaKind::Photo)
+        }
         "mp4" | "m4v" | "mov" | "mkv" | "webm" | "3gp" | "avi" => Some(MediaKind::Video),
         _ => None,
     }

@@ -2,15 +2,19 @@
 
 A privacy-first Android gallery foundation built with Rust and Slint. The application is designed to work offline and keeps media processing and metadata on-device.
 
-> **Current status:** The Android app shell and tested Rust media/database/thumbnail components are in place. The Android MediaStore/SAF bridge and in-app viewers are not yet implemented; this build currently presents an honest empty state rather than fake media.
+> **Current status:** The Android build includes a native Java JNI bridge for runtime media permissions (including Android 14+ selected-media access), MediaStore queries, SAF folder browsing with persisted grants, on-device thumbnail/preview decoding, and a Slint gallery UI with search, filters, sorting, albums, favorites, settings, and a preview viewer. Video playback, animated GIF playback, zoom/swipe gestures, and delete/share actions are not implemented yet; see [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md). On-device runtime verification is still required before calling these flows release-ready.
 
 ## Project structure
 
 - `src/media.rs` — media types, MIME/extension classification, search, filtering, sorting, and date grouping.
 - `src/database.rs` — versioned SQLite schema, indexed queries, favorites, playback positions, settings, batch indexing, and source reconciliation.
 - `src/thumbnails.rs` — bounded background thumbnail worker, content-addressed cache keys, image decode limits, and disk cache pruning.
-- `src/ui/` — Slint application screen and centralized warm-neutral/terracotta light and dark palette.
-- `src/android_app.rs` — Slint NativeActivity entry point and navigation/control callbacks.
+- `src/library.rs` — JSON payload models shared with the Android provider bridge.
+- `src/ui/` — Slint application screens, responsive grids/lists, centralized warm-neutral/terracotta light and dark palette, and SVG icons.
+- `src/android_app.rs` — Android entry point, SQLite/settings wiring, thumbnail scheduling, and UI callbacks.
+- `src/android_bridge.rs` — JNI bridge between Rust and `GalleryActivity`.
+- `android/java/com/zetilace/gallery/GalleryActivity.java` — runtime permissions, MediaStore/SAF queries, thumbnail/preview decoding, and JNI callbacks.
+- `android/res/` — adaptive launcher icon resources.
 - `.github/workflows/` — Rust checks, Android ARM64 APK build, and tag-based release automation.
 
 ## Build and test
@@ -43,6 +47,6 @@ The supported, reproducible path is the **Android ARM64 APK** workflow. It verif
 
 ## Privacy
 
-No account, cloud service, advertising, analytics, or network permission is configured. The manifest declares Android media-read permissions for the future native provider integration; this version does not yet request them at runtime or read device media.
+No account, cloud service, advertising, analytics, or network permission is configured. Media-read permissions are requested at runtime only when you choose **Allow access**; you can also browse a single folder through the system picker instead. Media stays on-device; the database only stores metadata and favorites, and thumbnails/preview frames live in memory for the session.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/BUILD.md](docs/BUILD.md), [docs/TESTING.md](docs/TESTING.md), [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md), and [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
