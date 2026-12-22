@@ -1087,10 +1087,10 @@ export component MainWindow inherits Window {
                                                     text: root.access-state == 0
                                                         ? "Choose a folder or allow access."
                                                         : root.access-state == 2
-                                                            ? "Only the items you selected are visible."
+                                                            ? "Only selected items are visible."
                                                             : root.access-state == 3
-                                                                ? "Browsing a folder picked with the system picker."
-                                                                : "Browsing photos and videos on this device.";
+                                                                ? "Browsing your chosen folder."
+                                                                : "Photos and videos on this device.";
                                                     color: GalleryTheme.ink-muted;
                                                     font-size: 12px;
                                                     horizontal-stretch: 1;
@@ -1104,41 +1104,41 @@ export component MainWindow inherits Window {
                                             height: 44px;
 
                                             if root.access-state == 0: ActionButton {
-                                                text: "Allow access";
+                                                text: "Allow";
                                                 icon: @image-url("icons/shield.svg");
                                                 has-icon: true;
                                                 primary: true;
                                                 clicked => { root.allow-access-clicked(); }
                                             }
                                             if root.access-state == 2: ActionButton {
-                                                text: "Allow full access";
+                                                text: "Allow all";
                                                 icon: @image-url("icons/shield.svg");
                                                 has-icon: true;
                                                 primary: true;
                                                 clicked => { root.allow-access-clicked(); }
                                             }
                                             if root.access-state == 1: ActionButton {
-                                                text: "Refresh library";
+                                                text: "Refresh";
                                                 icon: @image-url("icons/refresh.svg");
                                                 has-icon: true;
                                                 primary: true;
                                                 clicked => { root.refresh-clicked(); }
                                             }
                                             if root.access-state == 3: ActionButton {
-                                                text: "Change folder";
+                                                text: "Change";
                                                 icon: @image-url("icons/folder.svg");
                                                 has-icon: true;
                                                 primary: true;
                                                 clicked => { root.choose-folder-clicked(); }
                                             }
                                             if root.access-state == 3: ActionButton {
-                                                text: "Clear folder";
+                                                text: "Clear";
                                                 icon: @image-url("icons/trash.svg");
                                                 has-icon: true;
                                                 clicked => { root.clear-folder-clicked(); }
                                             }
                                             if root.access-state != 3: ActionButton {
-                                                text: root.access-state == 0 ? "Choose folder" : "Choose a folder";
+                                                text: "Choose folder";
                                                 icon: @image-url("icons/folder.svg");
                                                 has-icon: true;
                                                 clicked => { root.choose-folder-clicked(); }
@@ -1206,7 +1206,7 @@ export component MainWindow inherits Window {
                                                 horizontal-stretch: 1;
                                             }
                                             Text {
-                                                text: "A calmer palette for low light";
+                                                text: "Easier on the eyes";
                                                 color: GalleryTheme.ink-muted;
                                                 font-size: 12px;
                                                 horizontal-stretch: 1;
