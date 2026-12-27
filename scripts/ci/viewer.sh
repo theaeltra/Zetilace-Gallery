@@ -90,7 +90,8 @@ find_text "[^\"]*Zetilace Test Camera[^\"]*"
 find_text "[^\"]*-6.17500, 106.81667[^\"]*"
 screenshot info
 adb shell input keyevent KEYCODE_BACK
-sleep 1
+# The sheet is a window of its own, which takes all touches until it is gone.
+wait_for_text "More options"
 pull_down
 wait_for_text "Change photo size"
 check_alive
