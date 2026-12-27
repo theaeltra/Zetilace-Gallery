@@ -129,6 +129,7 @@ scroll_to "OnCard, 5 items"
 screenshot albums
 open_albums
 choose_all "Inside, 5 items" Copy
+scroll_to "OnCard"
 tap_text "OnCard"
 tap_text "Copy 5 items to OnCard"
 tap_text "Replace the file that is there"
@@ -158,6 +159,7 @@ expect_files "$pictures/Back" "$changed" "after a move from the card"
 expect_empty "$card/Pictures/OnCard"
 open_albums
 choose_all "Back, 5 items" Move
+scroll_to "OnCard"
 tap_text "OnCard"
 tap_text "Move 5 items to OnCard"
 wait_for_text "5 items moved to OnCard"
@@ -219,6 +221,7 @@ echo "== Card removed while copying"
 huge="$(sums "$pictures/Huge")"
 open_albums
 choose_all "Huge, 2 items" Copy
+scroll_to "Renamed"
 tap_text "Renamed"
 wait_for_text "Copy 2 items to Renamed"
 read -r left top right bottom <<< "$(bounds_of "Copy 2 items to Renamed")"
