@@ -1,5 +1,6 @@
 package com.zetilace.gallery.ui.library
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,10 +10,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -26,7 +30,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
+import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import com.zetilace.gallery.R
 import com.zetilace.gallery.core.MediaKind
@@ -35,11 +41,28 @@ import com.zetilace.gallery.ui.icons.ZetilaceIcons
 import com.zetilace.gallery.ui.theme.OnPhoto
 import com.zetilace.gallery.ui.theme.PhotoScrim
 import com.zetilace.gallery.ui.theme.ZetilaceTheme
+import kotlinx.coroutines.flow.first
 
 /** One square of the grid. [onSettled] is called once the thumbnail is there or has failed. */
 @Composable
-internal fun PhotoCell(thumb: MediaThumb, durationMs: Int, day: String?, onSettled: () -> Unit) {
+internal fun PhotoCell(
+    thumb: MediaThumb,
+    durationMs: Int,
+    day: String?,
+    isSkimming: () -> Boolean,
+    onSettled: () -> Unit,
+) {
     val context = LocalContext.current
+    // Read without observing, otherwise every cell is composed again when skimming starts.
+    var isReady by remember(thumb) {
+        mutableStateOf(Snapshot.withoutReadObservation { !isSkimming() } || isInMemory(context, thumb))
+    }
+    if (!isReady) {
+        LaunchedEffect(thumb) {
+            snapshotFlow { isSkimming() }.first { !it }
+            isReady = true
+        }
+    }
     val request = remember(thumb, context) {
         ImageRequest.Builder(context)
             .data(thumb)
@@ -77,17 +100,19 @@ internal fun PhotoCell(thumb: MediaThumb, durationMs: Int, day: String?, onSettl
                 tint = ZetilaceTheme.colors.textSecondary,
             )
         }
-        AsyncImage(
-            model = request,
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            onSuccess = { onSettled() },
-            onError = {
-                isMissing = true
-                onSettled()
-            },
-            contentScale = ContentScale.Crop,
-        )
+        if (isReady) {
+            AsyncImage(
+                model = request,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                onSuccess = { onSettled() },
+                onError = {
+                    isMissing = true
+                    onSettled()
+                },
+                contentScale = ContentScale.Crop,
+            )
+        }
         if (badge != null) {
             Text(
                 text = badge,
@@ -104,6 +129,9 @@ internal fun PhotoCell(thumb: MediaThumb, durationMs: Int, day: String?, onSettl
         }
     }
 }
+
+private fun isInMemory(context: Context, thumb: MediaThumb): Boolean =
+    SingletonImageLoader.get(context).memoryCache?.get(MemoryCache.Key(thumb.key)) != null
 
 private val BadgeScrim = Brush.verticalGradient(listOf(Color.Transparent, PhotoScrim))
 

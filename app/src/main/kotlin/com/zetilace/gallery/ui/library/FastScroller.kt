@@ -20,10 +20,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -40,8 +42,12 @@ import com.zetilace.gallery.R
 import com.zetilace.gallery.ui.theme.ZetilaceTheme
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 private const val HIDE_AFTER_MS = 1500L
+
+/** Photos load once the handle has rested this long. */
+private const val SKIM_MS = 120L
 
 /** A handle at the edge that reaches any date in one drag. Shows while the grid moves. */
 @Composable
@@ -66,6 +72,18 @@ internal fun FastScroller(
                     ?: HIDE_AFTER_MS,
             )
             isVisible = false
+        }
+    }
+
+    var moves by remember { mutableIntStateOf(0) }
+    LaunchedEffect(state) {
+        try {
+            snapshotFlow { moves }.collectLatest {
+                delay(SKIM_MS)
+                state.isSkimming = false
+            }
+        } finally {
+            state.isSkimming = false
         }
     }
 
@@ -115,17 +133,23 @@ internal fun FastScroller(
                     position = { position },
                     onJump = { jump(it) },
                     modifier = Modifier.pointerInput(viewport) {
-                        detectVerticalDragGestures(
-                            onDragStart = {
-                                dragged = currentPosition()
-                                isDragging = true
-                            },
-                            onDragEnd = { isDragging = false },
-                            onDragCancel = { isDragging = false },
-                        ) { change, amount ->
-                            change.consume()
-                            dragged = (dragged + amount / (viewport - size.height)).coerceIn(0f, 1f)
-                            jump(dragged)
+                        try {
+                            detectVerticalDragGestures(
+                                onDragStart = {
+                                    dragged = currentPosition()
+                                    isDragging = true
+                                },
+                                onDragEnd = { isDragging = false },
+                                onDragCancel = { isDragging = false },
+                            ) { change, amount ->
+                                change.consume()
+                                dragged = (dragged + amount / (viewport - size.height)).coerceIn(0f, 1f)
+                                state.isSkimming = true
+                                moves++
+                                jump(dragged)
+                            }
+                        } finally {
+                            isDragging = false
                         }
                     },
                 )

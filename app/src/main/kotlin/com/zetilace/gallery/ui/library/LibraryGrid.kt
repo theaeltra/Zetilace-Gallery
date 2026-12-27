@@ -15,28 +15,37 @@ class LibraryGrid(
     /** One array of packed `GridRow` per column option. */
     val rows: List<LongArray>,
 ) {
+    /** Position of an item, or -1. */
+    fun indexOf(volume: String, id: Long): Int {
+        val number = volumes.indexOf(volume)
+        for (index in 0 until items.size) {
+            if (items.id(index) == id && items.volume(index) == number) return index
+        }
+        return -1
+    }
+
     /**
      * Position of an item of [other] in this grid. If it is gone, the next item of [other] that
      * still exists is used. Returns -1 if there is none nearby.
      */
     fun find(other: LibraryGrid, at: Int): Int {
-        val volume = volumes.indexOf(other.volumes[other.items.volume(at)])
-        val id = other.items.id(at)
-        for (index in 0 until items.size) {
-            if (items.id(index) == id && items.volume(index) == volume) return index
-        }
-        val order = HashMap<Pair<String, Long>, Int>()
-        for (index in at + 1 until minOf(at + 1 + NEARBY, other.items.size)) {
-            order[other.volumes[other.items.volume(index)] to other.items.id(index)] = index
-        }
-        var nearest = Int.MAX_VALUE
+        if (at < 0) return -1
+        val same = indexOf(other.volumes[other.items.volume(at)], other.items.id(at))
+        if (same >= 0) return same
+
+        val first = at + 1
+        var nearest = minOf(first + NEARBY, other.items.size)
+        val ids = LongArray(nearest - first) { other.items.id(first + it) }.apply { sort() }
         var found = -1
         for (index in 0 until items.size) {
-            val place = order[volumes[items.volume(index)] to items.id(index)] ?: continue
-            if (place < nearest) {
-                nearest = place
-                found = index
-            }
+            val id = items.id(index)
+            if (ids.binarySearch(id) < 0) continue
+            val volume = volumes[items.volume(index)]
+            val place = (first until nearest).firstOrNull {
+                other.items.id(it) == id && other.volumes[other.items.volume(it)] == volume
+            } ?: continue
+            nearest = place
+            found = index
         }
         return found
     }

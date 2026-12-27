@@ -1,6 +1,7 @@
 package com.zetilace.gallery.data
 
 import android.content.Context
+import android.os.Build
 import android.provider.MediaStore
 import android.provider.MediaStore.Files.FileColumns
 import com.zetilace.gallery.core.MediaKind
@@ -15,14 +16,16 @@ import java.io.File
 internal object TestData {
     private const val COUNT = 50_000
     private const val STEP_MS = 40 * 60 * 1000L
+    private const val DAY_MS = 24 * 60 * 60 * 1000L
 
     fun isOn(context: Context): Boolean = File(context.filesDir, "test-items").exists()
 
     fun fill(context: Context, library: MediaLibrary) {
         val volume = mediaVolumes(context).first()
-        val originals = originals(context)
-        check(originals.isNotEmpty()) { "Test data needs at least one photo or video" }
-        val now = System.currentTimeMillis()
+        val originals = originals(context, volume)
+        if (originals.isEmpty()) return
+        // The same dates after a restart.
+        val now = System.currentTimeMillis() / DAY_MS * DAY_MS
         library.sync().use { sync ->
             val index = sync.volume(volume.name, volume.root)
             val record = MediaRecord()
@@ -46,9 +49,9 @@ internal object TestData {
 
     private class Original(val id: Long, val kind: MediaKind, val durationMs: Int)
 
-    private fun originals(context: Context): List<Original> {
+    private fun originals(context: Context, volume: MediaVolume): List<Original> {
         val cursor = context.contentResolver.query(
-            MediaStore.Files.getContentUri("external"),
+            MediaStore.Files.getContentUri(if (Build.VERSION.SDK_INT >= 29) volume.name else "external"),
             arrayOf(FileColumns._ID, FileColumns.MEDIA_TYPE, FileColumns.DURATION),
             "${FileColumns.MEDIA_TYPE} IN (${FileColumns.MEDIA_TYPE_IMAGE}, ${FileColumns.MEDIA_TYPE_VIDEO})",
             null,

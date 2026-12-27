@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
@@ -18,6 +19,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -40,6 +43,14 @@ internal fun LibraryScreen(
     onWidthChange: (Float) -> Unit,
 ) {
     val title = stringResource(R.string.library_title)
+    // Measured in every state, so that the grid is laid out for this screen from the start.
+    val density = LocalDensity.current
+    Spacer(
+        Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            .onSizeChanged { onWidthChange(it.width / density.density) },
+    )
     when (state) {
         // Both take the whole screen, see HomeScreen.
         LibraryUiState.NeedsAccess, LibraryUiState.Unsupported -> Unit
@@ -51,7 +62,7 @@ internal fun LibraryScreen(
             AccessNotice(state.access, requester)
         }
         is LibraryUiState.Content ->
-            LibraryGridPane(state.grid, state.access, requester, gridState, bottomPadding, onWidthChange)
+            LibraryGridPane(state.grid, state.access, requester, gridState, bottomPadding)
     }
 }
 

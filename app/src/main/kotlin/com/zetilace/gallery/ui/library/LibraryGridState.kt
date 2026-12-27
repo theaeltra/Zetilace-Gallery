@@ -1,15 +1,13 @@
 package com.zetilace.gallery.ui.library
 
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
@@ -19,10 +17,18 @@ import kotlin.math.roundToInt
 
 /** Scroll position and zoom of the grid. Keeps the same photos in view when either changes. */
 @Stable
-class LibraryGridState(val list: LazyListState, level: MutableIntState) {
+class LibraryGridState internal constructor(
+    val list: LazyListState = LazyListState(),
+    level: Int = 0,
+    private var anchor: Anchor? = null,
+) {
     /** Index into the column options. */
-    var level by level
+    var level by mutableIntStateOf(level)
         private set
+
+    /** The fast scroller passes photos too quickly to load them. */
+    var isSkimming by mutableStateOf(false)
+        internal set
 
     var scale by mutableFloatStateOf(1f)
         internal set
@@ -32,6 +38,10 @@ class LibraryGridState(val list: LazyListState, level: MutableIntState) {
     private var shown: Shown? = null
     private var pinched: Pinched? = null
 
+    /** Where the list was put to show [anchor]. */
+    private var anchoredIndex = -1
+    private var anchoredOffset = 0
+
     fun nextLevel(grid: LibraryGrid) {
         pinched = null
         level = (level + 1) % grid.columnOptions.size
@@ -40,38 +50,60 @@ class LibraryGridState(val list: LazyListState, level: MutableIntState) {
     /** To be called when a composition is applied, before the list is measured. */
     internal fun show(grid: LibraryGrid, level: Int, geometry: GridGeometry) {
         val old = shown
-        shown = Shown(grid, level, geometry)
-        if (old == null || (old.grid === grid && old.level == level)) return
+        if (old != null && old.isSame(grid, level, geometry)) return
         val pinched = pinched
-        if (pinched != null && old.grid === grid) {
+        if (pinched != null && old?.grid === grid) {
+            shown = Shown(grid, level, geometry)
             val above = pinched.y - (pinched.fraction * geometry.rowPx).roundToInt()
             scrollTo(geometry.rowOf(pinched.item), -above)
-        } else {
-            this.pinched = null
-            keepPlace(old, grid, geometry)
+            return
         }
+        this.pinched = null
+        val index = list.firstVisibleItemIndex
+        val anchor = anchor()
+        shown = Shown(grid, level, geometry)
+        // New photos appear at the top, so someone who is there wants to see them.
+        if (index == 0 || anchor == null) return
+
+        val item = grid.indexOf(anchor.volume, anchor.id).takeIf { it >= 0 }
+            ?: old?.let { grid.find(it.grid, it.grid.indexOf(anchor.volume, anchor.id)) }
+            ?: -1
+        if (item < 0) return scrollTo(minOf(index - 1, geometry.size), 0)
+
+        var row = geometry.rowOf(item)
+        var offset = (anchor.fraction * geometry.rowPx).roundToInt()
+        if (anchor.isHeader) {
+            val hasHeader = row > 0 && geometry.isHeader(row - 1) && geometry.firstItem(row - 1) == item
+            if (hasHeader) row--
+            offset = if (hasHeader) (anchor.fraction * geometry.headerPx).roundToInt() else 0
+        }
+        scrollTo(row, offset)
+        this.anchor = anchor
+        anchoredIndex = list.firstVisibleItemIndex
+        anchoredOffset = list.firstVisibleItemScrollOffset
     }
 
-    private fun keepPlace(old: Shown, grid: LibraryGrid, geometry: GridGeometry) {
+    /**
+     * The photo at the top. Stays the same until the list is scrolled, so that turning the screen
+     * back and forth ends at the same place. Null at the title.
+     */
+    internal fun anchor(): Anchor? {
+        val shown = shown ?: return anchor
         val index = list.firstVisibleItemIndex
-        // New photos appear at the top, so someone who is there wants to see them.
-        if (index == 0) return
-        val row = index - 1
-        if (row >= old.geometry.size) return scrollTo(geometry.size, 0)
-
-        val item = old.geometry.firstItem(row)
-        val found = if (old.grid === grid) item else grid.find(old.grid, item)
-        if (found < 0) return scrollTo(minOf(row, geometry.size), 0)
-
-        val target = geometry.rowOf(found)
         val offset = list.firstVisibleItemScrollOffset
-        if (!old.geometry.isHeader(row)) {
-            scrollTo(target, (offset.toLong() * geometry.rowPx / old.geometry.rowPx).toInt())
-        } else if (target > 0 && geometry.isHeader(target - 1) && geometry.firstItem(target - 1) == found) {
-            scrollTo(target - 1, offset)
-        } else {
-            scrollTo(target, 0)
-        }
+        if (index == anchoredIndex && offset == anchoredOffset) return anchor
+        val geometry = shown.geometry
+        if (index == 0 || geometry.size == 0) return null
+        val row = minOf(index - 1, geometry.size - 1)
+        val item = geometry.firstItem(row)
+        val isHeader = geometry.isHeader(row)
+        val height = if (isHeader) geometry.headerPx else geometry.rowPx
+        return Anchor(
+            volume = shown.grid.volumes[shown.grid.items.volume(item)],
+            id = shown.grid.items.id(item),
+            isHeader = isHeader,
+            fraction = if (row < index - 1) 0f else offset.toFloat() / height,
+        )
     }
 
     /** The title comes before the first row. */
@@ -113,15 +145,52 @@ class LibraryGridState(val list: LazyListState, level: MutableIntState) {
         return isNew
     }
 
-    private class Shown(val grid: LibraryGrid, val level: Int, val geometry: GridGeometry)
+    private class Shown(val grid: LibraryGrid, val level: Int, val geometry: GridGeometry) {
+        fun isSame(grid: LibraryGrid, level: Int, geometry: GridGeometry) = this.grid === grid &&
+            this.level == level &&
+            this.geometry.rowPx == geometry.rowPx &&
+            this.geometry.headerPx == geometry.headerPx
+    }
+
+    /** A row, identified by its first item. [fraction] of its height is scrolled out of view. */
+    internal class Anchor(val volume: String, val id: Long, val isHeader: Boolean, val fraction: Float)
 
     /** The item below the fingers, which stays at [y] while the columns change. */
     private class Pinched(val item: Int, val y: Int, val fraction: Float)
 }
 
+/** Row numbers depend on the width of the screen, so the photo at the top is saved too. */
+private val GridStateSaver = listSaver<LibraryGridState, Any>(
+    save = { state ->
+        buildList {
+            add(state.list.firstVisibleItemIndex)
+            add(state.list.firstVisibleItemScrollOffset)
+            add(state.level)
+            state.anchor()?.let {
+                add(it.volume)
+                add(it.id)
+                add(it.isHeader)
+                add(it.fraction)
+            }
+        }
+    },
+    restore = { saved ->
+        LibraryGridState(
+            list = LazyListState(saved[0] as Int, saved[1] as Int),
+            level = saved[2] as Int,
+            anchor = if (saved.size > 3) {
+                LibraryGridState.Anchor(
+                    volume = saved[3] as String,
+                    id = saved[4] as Long,
+                    isHeader = saved[5] as Boolean,
+                    fraction = saved[6] as Float,
+                )
+            } else {
+                null
+            },
+        )
+    },
+)
+
 @Composable
-fun rememberLibraryGridState(): LibraryGridState {
-    val list = rememberLazyListState()
-    val level = rememberSaveable { mutableIntStateOf(0) }
-    return remember(list, level) { LibraryGridState(list, level) }
-}
+fun rememberLibraryGridState(): LibraryGridState = rememberSaveable(saver = GridStateSaver) { LibraryGridState() }

@@ -8,6 +8,7 @@ import android.graphics.Matrix
 import android.net.Uri
 import android.os.Build
 import android.os.CancellationSignal
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.LruCache
 import android.util.Size
@@ -24,7 +25,9 @@ import coil3.request.Options
 import coil3.size.Precision
 import com.zetilace.gallery.core.MediaKind
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 /** A thumbnail made by the system. */
@@ -65,6 +68,7 @@ fun thumbnailLoader(context: Context): ImageLoader = ImageLoader.Builder(context
     .build()
 
 private const val PARALLEL = 6
+private const val RETRY_MS = 30_000L
 
 private object ThumbKeyer : Keyer<MediaThumb> {
     override fun key(data: MediaThumb, options: Options): String = data.key
@@ -73,15 +77,17 @@ private object ThumbKeyer : Keyer<MediaThumb> {
 private class ThumbFetcher(
     private val resolver: ContentResolver,
     private val thumb: MediaThumb,
-    private val broken: LruCache<String, Unit>,
+    /** When each broken thumbnail failed. */
+    private val broken: LruCache<String, Long>,
 ) : Fetcher {
     override suspend fun fetch(): FetchResult {
-        if (broken.get(thumb.key) != null) throw IOException("Failed before")
+        val now = SystemClock.elapsedRealtime()
+        if (broken.get(thumb.key)?.let { now - it < RETRY_MS } == true) throw IOException("Failed before")
         val bitmap = try {
             if (Build.VERSION.SDK_INT >= 29) load() else loadLegacy()
         } catch (e: IOException) {
             // Otherwise a damaged file is decoded again each time it scrolls into view.
-            broken.put(thumb.key, Unit)
+            broken.put(thumb.key, now)
             throw e
         }
         return ImageFetchResult(image = bitmap.asImage(), isSampled = false, dataSource = DataSource.DISK)
@@ -96,17 +102,34 @@ private class ThumbFetcher(
     }
 
     @Suppress("DEPRECATION")
-    private fun loadLegacy(): Bitmap {
+    private suspend fun loadLegacy(): Bitmap {
         val id = TestData.storeId(thumb.id)
-        val bitmap = if (thumb.kind == MediaKind.Video) {
-            val kind = MediaStore.Video.Thumbnails.MINI_KIND
-            MediaStore.Video.Thumbnails.getThumbnail(resolver, id, kind, null)
-        } else {
-            val kind = MediaStore.Images.Thumbnails.MINI_KIND
-            MediaStore.Images.Thumbnails.getThumbnail(resolver, id, kind, null)
-        } ?: throw IOException("No thumbnail")
+        val group = groups.incrementAndGet()
+        val isVideo = thumb.kind == MediaKind.Video
+        val bitmap = suspendCancellableCoroutine { continuation ->
+            continuation.invokeOnCancellation {
+                // Asks another process, and cancellation usually comes from the main thread.
+                Dispatchers.IO.asExecutor().execute {
+                    if (isVideo) {
+                        MediaStore.Video.Thumbnails.cancelThumbnailRequest(resolver, id, group)
+                    } else {
+                        MediaStore.Images.Thumbnails.cancelThumbnailRequest(resolver, id, group)
+                    }
+                }
+            }
+            val result = runCatching {
+                if (isVideo) {
+                    val kind = MediaStore.Video.Thumbnails.MINI_KIND
+                    MediaStore.Video.Thumbnails.getThumbnail(resolver, id, group, kind, null)
+                } else {
+                    val kind = MediaStore.Images.Thumbnails.MINI_KIND
+                    MediaStore.Images.Thumbnails.getThumbnail(resolver, id, group, kind, null)
+                } ?: throw IOException("No thumbnail")
+            }
+            continuation.resumeWith(result)
+        }
         // Before Android 10, the system ignores the orientation of photos.
-        if (thumb.kind == MediaKind.Video || thumb.quarterTurns == 0) return bitmap
+        if (isVideo || thumb.quarterTurns == 0) return bitmap
         val turn = Matrix().apply { postRotate(thumb.quarterTurns * 90f) }
         return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, turn, true)
     }
@@ -120,8 +143,13 @@ private class ThumbFetcher(
         return ContentUris.withAppendedId(collection, TestData.storeId(thumb.id))
     }
 
+    private companion object {
+        /** The system cancels by group, so each request gets its own. */
+        val groups = AtomicLong()
+    }
+
     class Factory(private val resolver: ContentResolver) : Fetcher.Factory<MediaThumb> {
-        private val broken = LruCache<String, Unit>(500)
+        private val broken = LruCache<String, Long>(500)
 
         override fun create(data: MediaThumb, options: Options, imageLoader: ImageLoader): Fetcher =
             ThumbFetcher(resolver, data, broken)

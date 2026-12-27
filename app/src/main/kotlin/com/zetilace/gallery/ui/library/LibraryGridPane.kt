@@ -29,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
@@ -37,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -66,6 +68,7 @@ import com.zetilace.gallery.ui.permission.AccessRequester
 import com.zetilace.gallery.ui.theme.ZetilaceTheme
 import java.text.NumberFormat
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private val Gap = 2.dp
@@ -76,13 +79,21 @@ private const val KEY_MASK = (1L shl 52) - 1
 /** All media by day. [bottomPadding] is the space taken by whatever floats above the grid. */
 @Composable
 internal fun LibraryGridPane(
-    grid: LibraryGrid,
+    latest: LibraryGrid,
     access: MediaAccess,
     requester: AccessRequester,
     state: LibraryGridState,
     bottomPadding: Dp,
-    onWidthChange: (Float) -> Unit,
 ) {
+    // Putting the list back in place stops a fling, so new content waits for its end.
+    var grid by remember { mutableStateOf(latest) }
+    LaunchedEffect(latest) {
+        snapshotFlow { state.list.isScrollInProgress }.first { !it }
+        grid = latest
+    }
+    DisposableEffect(state) {
+        onDispose { state.scale = 1f }
+    }
     val topInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
     val labels = rememberDayLabels()
     var isDrawn by remember { mutableStateOf(false) }
@@ -94,8 +105,6 @@ internal fun LibraryGridPane(
             .background(ZetilaceTheme.colors.background)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
     ) {
-        LaunchedEffect(maxWidth) { onWidthChange(maxWidth.value) }
-
         val width = constraints.maxWidth
         val level = state.level
         val columns = grid.columnOptions[level]
@@ -177,6 +186,7 @@ internal fun LibraryGridPane(
                             rowPx = rowPx,
                             gapPx = gapPx,
                             day = label,
+                            isSkimming = { state.isSkimming },
                             onSettled = { isDrawn = true },
                         )
                     }
@@ -248,6 +258,7 @@ private fun PhotoRow(
     rowPx: Int,
     gapPx: Int,
     day: String?,
+    isSkimming: () -> Boolean,
     onSettled: () -> Unit,
 ) {
     val size = ThumbSize.forCell(rowPx)
@@ -264,7 +275,7 @@ private fun PhotoRow(
                         size = size,
                     )
                 }
-                PhotoCell(thumb, grid.items.durationMs(item), day, onSettled)
+                PhotoCell(thumb, grid.items.durationMs(item), day, isSkimming, onSettled)
             }
         },
         modifier = Modifier.fillMaxWidth(),

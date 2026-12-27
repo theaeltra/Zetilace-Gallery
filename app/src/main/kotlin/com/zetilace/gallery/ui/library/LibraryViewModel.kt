@@ -30,7 +30,8 @@ sealed interface LibraryUiState {
 }
 
 class LibraryViewModel(private val media: MediaRepository) : ViewModel() {
-    private val columns = MutableStateFlow(columnOptions(0f))
+    /** Unknown until the screen is measured. */
+    private val columns = MutableStateFlow<List<Int>?>(null)
     private val zone = MutableStateFlow(ZoneId.systemDefault())
 
     // Shared eagerly, because a grid that is dropped in the background loses the scroll position.
@@ -55,7 +56,7 @@ class LibraryViewModel(private val media: MediaRepository) : ViewModel() {
             .distinctUntilChanged()
         return combine(generation, columns, zone, ::Triple)
             .mapLatest { (generation, columns, zone) ->
-                if (generation == null) {
+                if (generation == null || columns == null) {
                     null
                 } else {
                     media.read(LibraryQuery(zone = zone)) { view ->
