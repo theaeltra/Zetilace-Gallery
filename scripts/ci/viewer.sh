@@ -11,15 +11,6 @@ work="$(mktemp -d)"
 # shellcheck source=scripts/ci/device.sh
 source "$(dirname "$0")/device.sh"
 
-# Finds part of a text or description, and prints all of it.
-find_text() {
-    for _ in $(seq 1 30); do
-        if dump_ui > "$out/ui.xml" && grep -oE "\"$1\"" "$out/ui.xml" | head -1 | tr -d '"' | grep .; then return 0; fi
-        sleep 1
-    done
-    fail "Nothing on screen matches: $1"
-}
-
 memory_kb() {
     adb shell dumpsys meminfo "$app" | awk '$1 == "TOTAL" && $2 ~ /^[0-9]+$/ { print $2; exit }'
 }
@@ -28,7 +19,7 @@ memory_kb() {
 turn() {
     for _ in $(seq 1 "$1"); do
         adb shell input swipe "$2" $((height / 2)) "$3" $((height / 2)) 100
-        sleep 0.3
+        sleep 0.5
     done
 }
 next_page() { turn "$1" $((width * 9 / 10)) $((width / 10)); }
@@ -101,23 +92,20 @@ start_app
 echo "== 100 page changes"
 tap_text "$video"
 wait_for_text "Back"
-next_page 12
-wait_for_text "January 1, 2001"
-previous_page 12
-wait_for_text "Play"
+# There are 11 pages to turn from the video to the large photo. A slow emulator misses some of the swipes.
+to_large_photo() { next_page 17; wait_for_text "January 1, 2001"; }
+to_video() { previous_page 17; wait_for_text "Play"; }
+to_large_photo
+to_video
 first="$(memory_kb)"
-for _ in 1 2 3; do
-    next_page 12
-    wait_for_text "January 1, 2001"
-    previous_page 12
-    wait_for_text "Play"
+for _ in 1 2 3 4; do
+    to_large_photo
+    to_video
 done
-next_page 4
 last="$(memory_kb)"
-echo "Memory after 24 page changes: $first kB, after 100: $last kB"
+echo "Memory after 22 page changes: $first kB, after 110: $last kB"
 [ $((last - first)) -lt 150000 ] || fail "Memory grew from $first kB to $last kB"
 adb shell dumpsys meminfo "$app" > "$out/meminfo.txt"
-previous_page 4
 check_alive
 
 echo "== Video"

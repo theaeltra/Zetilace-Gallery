@@ -46,6 +46,15 @@ wait_for_text() {
     fail "Text not found on screen: $1"
 }
 
+# Prints the first text or description that matches a regular expression.
+find_text() {
+    for _ in $(seq 1 30); do
+        if dump_ui > "$out/ui.xml" && grep -oE "\"$1\"" "$out/ui.xml" | head -1 | tr -d '"' | grep .; then return 0; fi
+        sleep 1
+    done
+    fail "Nothing on screen matches: $1"
+}
+
 tap_text() {
     wait_for_text "$1"
     tap_node "$1"
