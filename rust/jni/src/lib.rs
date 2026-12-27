@@ -12,7 +12,9 @@ use jni::objects::{JByteArray, JByteBuffer, JClass, JLongArray, JString};
 use jni::sys::{JNI_FALSE, jboolean, jint, jlong};
 use jni::{Env, EnvUnowned};
 use registry::Registry;
-use zg_core::{Existing, Filter, Library, Query, SortBy, Stamp, Sync, TimeZone, View, stale_ids};
+use zg_core::{
+    Existing, Filter, Library, Query, SortBy, Stamp, Sync, TimeZone, View, missing_ids, stale_ids,
+};
 
 static LIBRARIES: Registry<Library> = Registry::new();
 static SYNCS: Registry<Mutex<Sync>> = Registry::new();
@@ -85,6 +87,22 @@ pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeVolumeGen
             .volume(&text(env, &name)?)
             .filter(|volume| !version.is_empty() && volume.version == version)
             .map_or(-1, |volume| volume.generation))
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeMissingIds<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    library: jlong,
+    volume: JByteArray<'local>,
+    ids: JLongArray<'local>,
+) -> JLongArray<'local> {
+    env.with_env(|env| -> Result<_> {
+        let snapshot = LIBRARIES.get(library)?.current().snapshot;
+        let (volume, ids) = (text(env, &volume)?, longs(env, &ids)?);
+        long_array(env, &missing_ids(&snapshot, &volume, &ids))
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }

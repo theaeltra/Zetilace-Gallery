@@ -3,7 +3,7 @@
     <string name="app_name">Zetilace Gallery</string>
 
     <string name="access_explanation">Allow file access so you can see, copy and move your photos and videos. Nothing leaves this device.</string>
-    <string name="access_blocked">Android no longer shows the permission dialog. Turn on access in the app settings, under Permissions.</string>
+    <string name="access_denied">Access is still off. If Android does not ask again, turn it on in the app settings, under Permissions.</string>
     <string name="access_allow">Allow file access</string>
     <string name="access_view_only">Only let me view</string>
     <string name="access_open_settings">Open settings</string>

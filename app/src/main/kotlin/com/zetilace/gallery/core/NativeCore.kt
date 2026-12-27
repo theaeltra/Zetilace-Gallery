@@ -14,6 +14,7 @@ internal object NativeCore {
     @JvmStatic external fun nativeLibraryOpen(path: ByteArray): Long
     @JvmStatic external fun nativeLibraryState(library: Long): LongArray
     @JvmStatic external fun nativeVolumeGeneration(library: Long, name: ByteArray, version: ByteArray): Long
+    @JvmStatic external fun nativeMissingIds(library: Long, volume: ByteArray, ids: LongArray): LongArray
     @JvmStatic external fun nativeStaleIds(library: Long, volume: ByteArray, stamps: LongArray): LongArray
     @JvmStatic external fun nativeLibrarySave(library: Long)
 

@@ -72,7 +72,10 @@ internal class MediaStoreSync(private val context: Context, private val library:
                 query(volume, DETAILS, "${FileColumns.GENERATION_MODIFIED} > $known") {
                     addAll(it, sync, index, volume)
                 }
-                sync.finishChanges(index, ids(volume), known, version, generation)
+                val ids = ids(volume)
+                // An earlier scan can have skipped items that moved while it was reading.
+                addByIds(library.missingIds(volume.name, ids), sync, index, volume)
+                sync.finishChanges(index, ids, known, version, generation)
             }
             else -> {
                 query(volume, DETAILS) { addAll(it, sync, index, volume) }
@@ -82,21 +85,25 @@ internal class MediaStoreSync(private val context: Context, private val library:
     }
 
     private fun scanByStamp(sync: LibrarySync, index: Int, volume: MediaVolume) {
-        val isKnown = library.volumeGeneration(volume.name, "") >= 0
+        val isKnown = library.volumeGeneration(volume.name, BY_STAMP) >= 0
         if (volume !in scanned || !isKnown) {
             query(volume, DETAILS) { addAll(it, sync, index, volume) }
-            sync.finishAll(index, "", 0)
+            sync.finishAll(index, BY_STAMP, 0)
             scanned += volume
             return
         }
         val stamps = query(volume, STAMPS, read = ::readStamps)
-        for (ids in library.staleIds(volume.name, stamps).asList().chunked(IDS_PER_QUERY)) {
-            query(volume, DETAILS, "${FileColumns._ID} IN (${ids.joinToString(",")})") {
+        addByIds(library.staleIds(volume.name, stamps), sync, index, volume)
+        val ids = LongArray(stamps.size / STAMP_LEN) { stamps[it * STAMP_LEN] }
+        sync.finishChanges(index, ids, since = 0, version = BY_STAMP, generation = 0)
+    }
+
+    private fun addByIds(ids: LongArray, sync: LibrarySync, index: Int, volume: MediaVolume) {
+        for (some in ids.asList().chunked(IDS_PER_QUERY)) {
+            query(volume, DETAILS, "${FileColumns._ID} IN (${some.joinToString(",")})") {
                 addAll(it, sync, index, volume)
             }
         }
-        val ids = LongArray(stamps.size / STAMP_LEN) { stamps[it * STAMP_LEN] }
-        sync.finishChanges(index, ids, since = 0, version = "", generation = 0)
     }
 
     private fun ids(volume: MediaVolume): LongArray =
@@ -104,7 +111,8 @@ internal class MediaStoreSync(private val context: Context, private val library:
             val ids = LongArray(cursor.count)
             var at = 0
             while (at < ids.size && cursor.moveToNext()) ids[at++] = cursor.getLong(0)
-            ids.copyOf(at)
+            check(at == ids.size) { INCOMPLETE }
+            ids
         }
 
     private fun readStamps(cursor: Cursor): LongArray {
@@ -114,7 +122,8 @@ internal class MediaStoreSync(private val context: Context, private val library:
             for (column in 0..2) stamps[at++] = cursor.getLong(column)
             stamps[at++] = cursor.getString(3).orEmpty().hashCode().toLong()
         }
-        return stamps.copyOf(at)
+        check(at == stamps.size) { INCOMPLETE }
+        return stamps
     }
 
     private fun addAll(cursor: Cursor, sync: LibrarySync, index: Int, volume: MediaVolume) {
@@ -139,6 +148,8 @@ internal class MediaStoreSync(private val context: Context, private val library:
             record.quarterTurns = (cursor.getInt(ORIENTATION) / 90).mod(4)
             sync.add(index, record)
         }
+        // Moving also fails when MediaStore cannot deliver the next part of a long list.
+        check(cursor.isAfterLast) { INCOMPLETE }
     }
 
     private fun <T> query(
@@ -192,6 +203,10 @@ internal class MediaStoreSync(private val context: Context, private val library:
     }
 
     private companion object {
+        const val INCOMPLETE = "MediaStore returned only a part"
+
+        /** Version of volumes that are compared item by item, before Android 11. */
+        const val BY_STAMP = "stamps"
         const val NEWEST = 500
         const val IDS_PER_QUERY = 500
         const val NEWEST_FIRST = "${FileColumns.DATE_MODIFIED} DESC"

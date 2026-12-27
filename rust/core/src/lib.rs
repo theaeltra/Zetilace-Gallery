@@ -18,7 +18,7 @@ pub use error::{IndexError, Result};
 pub use library::{Library, Published};
 pub use model::{Kind, Meta, NO_DATE};
 pub use snapshot::{Folder, Snapshot, Volume};
-pub use sync::{Existing, Stamp, Sync, path_hash, stale_ids};
+pub use sync::{Existing, Stamp, Sync, missing_ids, path_hash, stale_ids};
 pub use view::{Filter, Query, Row, Section, SortBy, TimeZone, View};
 
 /// Version of the native core, shown in the app and checked by the CI smoke test.

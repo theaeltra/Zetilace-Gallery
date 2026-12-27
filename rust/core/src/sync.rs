@@ -188,6 +188,17 @@ pub fn path_hash(path: &str) -> i32 {
     })
 }
 
+/// Ids that are not in the index.
+pub fn missing_ids(snapshot: &Snapshot, volume: &str, current: &[i64]) -> Vec<i64> {
+    let number = snapshot.volumes.iter().position(|v| v.name == volume);
+    let is_known = |id| number.is_some_and(|number| snapshot.find(number as u16, id).is_some());
+    current
+        .iter()
+        .copied()
+        .filter(|&id| !is_known(id))
+        .collect()
+}
+
 /// Ids that are missing from the index or differ from it.
 pub fn stale_ids(snapshot: &Snapshot, volume: &str, current: &[Stamp]) -> Vec<i64> {
     let number = snapshot.volumes.iter().position(|v| v.name == volume);
@@ -353,6 +364,16 @@ mod tests {
             ..current[0]
         };
         assert_eq!(stale_ids(&base, "a", &[touched]), [1]);
+    }
+
+    #[test]
+    fn missing_ids_are_not_in_the_index() {
+        let base = full("a", &[(1, "1.jpg"), (3, "3.jpg")])
+            .apply(&Snapshot::default(), true)
+            .unwrap();
+        assert_eq!(missing_ids(&base, "a", &[3, 2, 1, 4]), [2, 4]);
+        assert_eq!(missing_ids(&base, "other", &[1]), [1]);
+        assert!(missing_ids(&base, "a", &[]).is_empty());
     }
 
     /// The Kotlin side checks the same value, see `MediaBatchTest`.

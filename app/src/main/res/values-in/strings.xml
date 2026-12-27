@@ -3,7 +3,7 @@
     <string name="app_name">Zetilace Gallery</string>
 
     <string name="access_explanation">Izinkan akses file supaya kamu bisa melihat, menyalin, dan memindahkan foto serta video. Tidak ada yang keluar dari perangkat ini.</string>
-    <string name="access_blocked">Android tidak lagi menampilkan permintaan izin. Nyalakan aksesnya di pengaturan aplikasi, bagian Izin.</string>
+    <string name="access_denied">Akses masih mati. Jika Android tidak bertanya lagi, nyalakan di pengaturan aplikasi, bagian Izin.</string>
     <string name="access_allow">Izinkan akses file</string>
     <string name="access_view_only">Lihat saja</string>
     <string name="access_open_settings">Buka pengaturan</string>

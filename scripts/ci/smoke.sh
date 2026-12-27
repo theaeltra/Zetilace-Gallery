@@ -60,7 +60,8 @@ wait_for_activity() {
 check_alive() {
     adb shell pidof "$app" > /dev/null || fail "$app is not running"
     adb logcat -d > "$out/logcat.txt"
-    if grep -E "FATAL EXCEPTION|ANR in $app|Fatal signal" "$out/logcat.txt"; then
+    # Other apps on the emulator crash too. Native crash lines show the last 15 characters only.
+    if grep -F -e "Process: $app," -e "ANR in $app" -e ">>> $app <<<" -e "(${app: -15})" "$out/logcat.txt"; then
         fail "Crash found in logcat"
     fi
     if grep -E "MediaRepository: Sync failed|MediaStoreSync: Could not scan" "$out/logcat.txt"; then
@@ -105,6 +106,7 @@ wait_for_media() {
 
 echo "== Access screen"
 adb install -r "$apk"
+adb logcat -G 16M
 adb logcat -c
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0

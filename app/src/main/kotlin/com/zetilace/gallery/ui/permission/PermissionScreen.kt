@@ -58,7 +58,7 @@ fun PermissionScreen(requester: AccessRequester) {
             )
             Text(
                 text = stringResource(
-                    if (requester.isBlocked) R.string.access_blocked else R.string.access_explanation,
+                    if (requester.wasDenied) R.string.access_denied else R.string.access_explanation,
                 ),
                 style = ZetilaceTheme.typography.body,
                 color = ZetilaceTheme.colors.textSecondary,
@@ -68,15 +68,12 @@ fun PermissionScreen(requester: AccessRequester) {
             modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // File access has its own settings page, which works even if the dialog is blocked.
-            if (!requester.isBlocked || requester.viewOnly != null) {
-                PrimaryButton(stringResource(R.string.access_allow), requester.allowAll)
+            PrimaryButton(stringResource(R.string.access_allow), requester.allowAll)
+            if (requester.viewOnly != null) {
+                QuietButton(stringResource(R.string.access_view_only), requester.viewOnly)
             }
-            when {
-                requester.isBlocked ->
-                    QuietButton(stringResource(R.string.access_open_settings), requester.openSettings)
-                requester.viewOnly != null ->
-                    QuietButton(stringResource(R.string.access_view_only), requester.viewOnly)
+            if (requester.wasDenied) {
+                QuietButton(stringResource(R.string.access_open_settings), requester.openSettings)
             }
         }
     }

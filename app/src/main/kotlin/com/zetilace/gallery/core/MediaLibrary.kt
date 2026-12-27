@@ -14,6 +14,10 @@ internal class MediaLibrary(cache: File) {
     fun volumeGeneration(name: String, version: String): Long =
         NativeCore.nativeVolumeGeneration(handle, name.encodeToByteArray(), version.encodeToByteArray())
 
+    /** Those of [ids] that are not in the library. */
+    fun missingIds(volume: String, ids: LongArray): LongArray =
+        NativeCore.nativeMissingIds(handle, volume.encodeToByteArray(), ids)
+
     /** [stamps] holds id, modified seconds, size and path hash code of each item on the volume. */
     fun staleIds(volume: String, stamps: LongArray): LongArray =
         NativeCore.nativeStaleIds(handle, volume.encodeToByteArray(), stamps)

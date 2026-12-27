@@ -46,6 +46,9 @@ impl Library {
         let next = sync.apply(&current.snapshot, drop_missing)?;
         if !next.same_media(&current.snapshot) {
             current.generation += 1;
+        } else if next.volumes() == current.snapshot.volumes() {
+            // Nothing to publish or to write.
+            return Ok(current.generation);
         }
         current.snapshot = Arc::new(next);
         Ok(current.generation)
@@ -97,7 +100,14 @@ mod tests {
         let library = Library::open(path.clone());
         assert!(library.current().snapshot.is_empty());
         assert_eq!(library.commit(scan("1.jpg", 1), true).unwrap(), 1);
+        let first = library.current().snapshot;
+        assert_eq!(library.commit(scan("1.jpg", 1), true).unwrap(), 1);
+        assert!(Arc::ptr_eq(&library.current().snapshot, &first));
         assert_eq!(library.commit(scan("1.jpg", 2), true).unwrap(), 1);
+        assert_eq!(
+            library.current().snapshot.volume("a").unwrap().generation,
+            2
+        );
         assert_eq!(library.commit(scan("2.jpg", 3), true).unwrap(), 2);
         library.save().unwrap();
 

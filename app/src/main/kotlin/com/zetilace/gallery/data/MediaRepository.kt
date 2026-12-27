@@ -39,6 +39,7 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
 
     private val requests = Channel<Unit>(Channel.CONFLATED)
     private var started = false
+    private var visibleActivities = 0
 
     private val observer = object : ContentObserver(null) {
         override fun onChange(selfChange: Boolean) {
@@ -48,11 +49,14 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
 
     /** Call on the main thread, as with all functions here. */
     fun onStart() {
-        context.contentResolver.registerContentObserver(
-            Uri.parse("content://${MediaStore.AUTHORITY}"),
-            true,
-            observer,
-        )
+        // A new activity starts before the one it replaces stops.
+        if (visibleActivities++ == 0) {
+            context.contentResolver.registerContentObserver(
+                Uri.parse("content://${MediaStore.AUTHORITY}"),
+                true,
+                observer,
+            )
+        }
         if (!started) {
             started = true
             scope.launch(Dispatchers.IO) { keepInSync() }
@@ -60,7 +64,7 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
     }
 
     fun onStop() {
-        context.contentResolver.unregisterContentObserver(observer)
+        if (--visibleActivities == 0) context.contentResolver.unregisterContentObserver(observer)
     }
 
     /** Checks permissions again. They can change whenever the app is not in front. */
@@ -86,13 +90,13 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
         publish()
 
         for (request in requests) {
-            val access = _access.value
-            if (access == MediaAccess.None) continue
             if (status == SyncStatus.Done) {
                 // Changes tend to come in bursts.
                 delay(SETTLE_MS)
                 requests.tryReceive()
             }
+            val access = currentMediaAccess(context)
+            if (access == MediaAccess.None) continue
             try {
                 if (library.count == 0) {
                     sync.addNewest()
@@ -103,6 +107,7 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
                 Log.e(TAG, "Sync failed", e)
                 status = SyncStatus.Failed
             }
+            if (currentMediaAccess(context) != access) requests.trySend(Unit)
             publish()
             try {
                 library.save()
