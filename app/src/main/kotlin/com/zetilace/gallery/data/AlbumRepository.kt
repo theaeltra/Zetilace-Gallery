@@ -8,6 +8,8 @@ import com.zetilace.gallery.core.FileOps
 import com.zetilace.gallery.core.FileOutcome
 import com.zetilace.gallery.core.FolderRef
 import com.zetilace.gallery.core.FolderStep
+import com.zetilace.gallery.core.LibraryQuery
+import com.zetilace.gallery.core.MediaFilter
 import java.io.File
 import java.text.Collator
 import kotlinx.coroutines.CoroutineScope
@@ -19,6 +21,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** Stands for the favorites of all folders where the folder of an album is expected. No volume has this name. */
+val FAVORITES = FolderRef("favorites:", "")
+
 /** A folder on the device. [path] is absolute. */
 @Immutable
 data class AlbumEntry(
@@ -28,7 +33,7 @@ data class AlbumEntry(
     val count: Int,
     val cover: MediaThumb?,
     val isPinned: Boolean = false,
-    /** Its media is not part of the library. */
+    /** Listed apart from the other albums, and its media is not part of the library. */
     val isHidden: Boolean = false,
 )
 
@@ -42,8 +47,9 @@ data class Storage(
     val albums: List<AlbumEntry>,
 )
 
+/** [favorites] has neither a name nor a path. */
 @Immutable
-data class AlbumsContent(val storages: List<Storage>, val recent: List<AlbumEntry>) {
+data class AlbumsContent(val storages: List<Storage>, val recent: List<AlbumEntry>, val favorites: AlbumEntry) {
     val albums: Sequence<AlbumEntry> get() = storages.asSequence().flatMap { it.albums }
 }
 
@@ -96,7 +102,15 @@ class AlbumRepository internal constructor(
             )
         }
         val entries = storages.flatMap { it.albums }.associateBy { it.folder }
-        AlbumsContent(storages, folders.recent().mapNotNull(entries::get))
+        AlbumsContent(storages, folders.recent().mapNotNull(entries::get), favorites())
+    }
+
+    private suspend fun favorites(): AlbumEntry = media.read(LibraryQuery(filter = MediaFilter.Favorites)) { view ->
+        val cover = view.items.run {
+            if (size == 0) return@run null
+            MediaThumb(view.volumes[volume(0)], id(0), kind(0), modifiedS(0), quarterTurns(0), ThumbSize.Large)
+        }
+        AlbumEntry(FAVORITES, name = "", path = "", count = view.items.size, cover = cover)
     }
 
     /** Creates a folder in Pictures. */

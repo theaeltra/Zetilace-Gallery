@@ -28,12 +28,12 @@ Buka folder `Download/zetilace` di pengelola file, lalu pasang `app-arm64-v8a-re
 - [ ] Geser, cubit, ketuk dua kali, dan tarik ke bawah terasa halus
 - [ ] Video berputar dengan suara, GIF bergerak
 - [ ] Bagikan ke aplikasi lain berhasil
-- [ ] Favoritkan foto, lalu tampilkan hanya favorit lewat menu di Pustaka
+- [ ] Favoritkan foto dengan ikon hati, lalu buka Favorit di bagian atas layar Album
 - [ ] Putar atau potong foto lewat menu Edit: hasilnya file baru, foto asli tidak berubah
 
 ### Album dan pencarian
 - [ ] Sematkan album: pindah ke atas
-- [ ] Sembunyikan album: fotonya hilang dari Pustaka, dan bisa ditampilkan lagi dari Pengaturan
+- [ ] Sembunyikan album: album dan fotonya hilang dari Pustaka, Album, dan pencarian. Buka lagi lewat menu Album, bagian "Album tersembunyi"
 - [ ] Cari nama file, nama folder, "video", dan bulan atau tahun
 
 ### Copy dan pindah

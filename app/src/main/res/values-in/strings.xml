@@ -184,10 +184,12 @@
     <string name="sort_count">Jumlah item</string>
     <string name="album_pin">Sematkan di atas</string>
     <string name="album_unpin">Lepas sematan</string>
-    <string name="album_hide">Sembunyikan dari pustaka</string>
-    <string name="album_unhide">Tampilkan di pustaka</string>
+    <string name="album_hide">Sembunyikan album</string>
+    <string name="album_unhide">Tampilkan lagi</string>
     <string name="album_pinned">Disematkan</string>
-    <string name="album_hidden">Disembunyikan dari pustaka</string>
+    <string name="album_hidden_done">Album disembunyikan. Buka lagi lewat menu di layar Album, bagian “Album tersembunyi”.</string>
+    <string name="hidden_note">Album ini dan fotonya tidak muncul di Pustaka, Album, Favorit, dan pencarian. Filenya tetap di tempat semula, jadi aplikasi lain masih bisa menampilkannya.</string>
+    <string name="favorites_empty">Belum ada favorit. Buka foto lalu ketuk ikon hati untuk mengumpulkannya di sini.</string>
 
     <string name="action_delete">Hapus</string>
     <string name="trash_title">Sampah</string>

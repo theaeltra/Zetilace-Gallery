@@ -25,7 +25,8 @@
 
 - Album = folder nyata di penyimpanan, dengan sampul, nama, dan jumlah item.
 - Dikelompokkan menurut penyimpanan: Internal, SD card, USB.
-- Sematkan, urutkan, sembunyikan dari pustaka, dan ganti nama folder.
+- Sematkan, urutkan, sembunyikan, dan ganti nama folder. Album tersembunyi hanya terlihat di halaman "Album tersembunyi".
+- Favorit punya tempat sendiri di bagian atas layar Album.
 - **Buat folder baru** di penyimpanan mana pun yang bisa ditulis. Folder kosong buatan aplikasi tetap terlihat di daftar.
 
 ### F3. Copy dan pindah media (fitur utama)

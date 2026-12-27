@@ -42,6 +42,8 @@ Catatan serah terima antar sesi agent. Jaga tetap pendek: tulis keadaan sekarang
 | 2026-12-28 | Root memakai libsu, hanya membaca, dan hanya lewat `root/RootFiles.kt` | Folder terkunci milik aplikasi lain tidak boleh berubah |
 | 2026-12-27 | Foto dari aplikasi lain dibuka di `ViewerActivity` terpisah | Tidak perlu izin penyimpanan atau indeks |
 | 2026-12-27 | Video tidak diputar otomatis dari pustaka | Player baru dibuat saat tombol putar ditekan, jadi menggeser tetap ringan |
+| 2026-12-28 | Album tersembunyi juga hilang dari layar Album dan pindah ke halaman "Album tersembunyi". Favorit punya baris sendiri di atas layar Album | Masukan pemilik sesudah mencoba APK di HP |
+| 2026-12-28 | Uji emulator tidak lagi menahan pekerjaan. Yang wajib hijau: job `rust` dan `build` | Pilihan pemilik: ia menguji APK di HP-nya sendiri |
 
 ## Hasil ukur
 
@@ -66,7 +68,7 @@ Pencarian (`Search` di bench yang sama): 27,6 ms untuk 50.000 item, 47,6 ms untu
 
 - Pemilik perlu mencadangkan folder `~/.zetilace-keys` ke tempat pribadi
 - Kelancaran gulir dan cubit ubah kolom di HP asli. Emulator CI memakai render perangkat lunak dan build debug, jadi angka frame-nya tidak mewakili HP. Cubit hanya diuji lewat unit test
-- Root di HP yang di-root: belum pernah diuji sama sekali. CI hanya membuktikan sakelarnya gagal dengan rapi tanpa root
+- Pemilik sudah mencoba APK run 52154708402 di HP-nya: semua fitur termasuk root berfungsi baik menurutnya
 - Drive USB asli: aturan `/storage` dan `/mnt/media_rw` untuk mengenalinya belum pernah diuji di perangkat. CI hanya memakai folder yang diperlakukan sebagai drive
 
 ## Masalah terbuka

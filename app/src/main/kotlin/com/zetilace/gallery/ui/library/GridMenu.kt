@@ -11,21 +11,23 @@ import com.zetilace.gallery.ui.components.MenuItem
 import com.zetilace.gallery.ui.components.MenuTitle
 import com.zetilace.gallery.ui.components.MoreMenu
 
-/** What to show in a grid and in which order. [first] comes before that. */
+/** What to show in a grid and in which order. [first] comes before that. Without a [filter] there is only the order. */
 @Composable
 internal fun GridMenu(
-    filter: MediaFilter,
+    filter: MediaFilter?,
     settings: Settings,
     onFilter: (MediaFilter) -> Unit,
     onSort: (SortBy, isDescending: Boolean) -> Unit,
     first: @Composable ColumnScope.(close: () -> Unit) -> Unit = {},
 ) = MoreMenu { close ->
     first(close)
-    MenuTitle(R.string.filter_title)
-    for (choice in MediaFilter.entries) {
-        MenuItem(choice.label, isChecked = choice == filter) {
-            close()
-            onFilter(choice)
+    if (filter != null) {
+        MenuTitle(R.string.filter_title)
+        for (choice in MediaFilter.entries) {
+            MenuItem(choice.label, isChecked = choice == filter) {
+                close()
+                onFilter(choice)
+            }
         }
     }
     MenuTitle(R.string.sort_title)

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -69,16 +71,75 @@ internal fun AlbumsScreen(
     actions: @Composable RowScope.() -> Unit,
     onNewFolder: () -> Unit,
     onOpen: (FolderRef) -> Unit,
-) {
+) = AlbumGrid(state, bottomPadding) {
+    item(key = "title", span = { GridItemSpan(maxLineSpan) }, contentType = "title") {
+        ScreenTitle(stringResource(R.string.albums_title), start = 8.dp) {
+            if (content != null) BarButton(ZetilaceIcons.Add, R.string.folder_new, onNewFolder)
+            actions()
+        }
+    }
+    if (content == null) {
+        item(key = "loading", span = { GridItemSpan(maxLineSpan) }, contentType = "text") {
+            GridText(stringResource(R.string.library_loading))
+        }
+        return@AlbumGrid
+    }
+    item(key = "favorites", span = { GridItemSpan(maxLineSpan) }, contentType = "favorites") {
+        FavoritesRow(content.favorites) { onOpen(content.favorites.folder) }
+    }
+    for (storage in content.storages) {
+        item(key = storage.volume, span = { GridItemSpan(maxLineSpan) }, contentType = "storage") {
+            StorageHeader(storage)
+        }
+        val albums = storage.albums.filterNot { it.isHidden }
+        if (albums.isEmpty()) {
+            item(key = "${storage.volume}:", span = { GridItemSpan(maxLineSpan) }, contentType = "text") {
+                GridText(stringResource(R.string.albums_empty))
+            }
+        }
+        items(
+            items = albums,
+            key = { "${storage.volume}/${it.folder.path}" },
+            contentType = { "album" },
+        ) { album ->
+            AlbumCell(album) { onOpen(album.folder) }
+        }
+    }
+}
+
+@Composable
+internal fun HiddenAlbumsScreen(
+    albums: List<AlbumEntry>,
+    state: LazyGridState,
+    bottomPadding: Dp,
+    onBack: () -> Unit,
+    onOpen: (FolderRef) -> Unit,
+) = AlbumGrid(state, bottomPadding) {
+    item(key = "title", span = { GridItemSpan(maxLineSpan) }, contentType = "title") {
+        ScreenTitle(stringResource(R.string.settings_hidden), onBack, start = 0.dp)
+    }
+    item(key = "note", span = { GridItemSpan(maxLineSpan) }, contentType = "text") {
+        GridText(stringResource(if (albums.isEmpty()) R.string.settings_hidden_none else R.string.hidden_note))
+    }
+    items(
+        items = albums,
+        key = { "${it.folder.volume}/${it.folder.path}" },
+        contentType = { "album" },
+    ) { album ->
+        AlbumCell(album) { onOpen(album.folder) }
+    }
+}
+
+@Composable
+private fun AlbumGrid(state: LazyGridState, bottomPadding: Dp, content: LazyGridScope.() -> Unit) {
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .background(ZetilaceTheme.colors.background)
             .windowInsetsPadding(stableInsets.only(WindowInsetsSides.Horizontal)),
     ) {
-        val columns = (maxWidth / AlbumWidth).toInt().coerceAtLeast(2)
         LazyVerticalGrid(
-            columns = GridCells.Fixed(columns),
+            columns = GridCells.Fixed((maxWidth / AlbumWidth).toInt().coerceAtLeast(2)),
             modifier = Modifier.fillMaxSize(),
             state = state,
             contentPadding = PaddingValues(
@@ -87,36 +148,8 @@ internal fun AlbumsScreen(
                 end = 8.dp,
                 bottom = 16.dp + bottomPadding,
             ),
-        ) {
-            val wide = GridItemSpan(columns)
-            item(key = "title", span = { wide }, contentType = "title") {
-                ScreenTitle(stringResource(R.string.albums_title), start = 8.dp) {
-                    if (content != null) BarButton(ZetilaceIcons.Add, R.string.folder_new, onNewFolder)
-                    actions()
-                }
-            }
-            if (content == null) {
-                item(key = "loading", span = { wide }, contentType = "text") {
-                    GridText(stringResource(R.string.library_loading))
-                }
-                return@LazyVerticalGrid
-            }
-            for (storage in content.storages) {
-                item(key = storage.volume, span = { wide }, contentType = "storage") { StorageHeader(storage) }
-                if (storage.albums.isEmpty()) {
-                    item(key = "${storage.volume}:", span = { wide }, contentType = "text") {
-                        GridText(stringResource(R.string.albums_empty))
-                    }
-                }
-                items(
-                    items = storage.albums,
-                    key = { "${storage.volume}/${it.folder.path}" },
-                    contentType = { "album" },
-                ) { album ->
-                    AlbumCell(album) { onOpen(album.folder) }
-                }
-            }
-        }
+            content = content,
+        )
     }
 }
 
@@ -163,14 +196,47 @@ internal fun StorageHeader(storage: Storage, modifier: Modifier = Modifier) {
     }
 }
 
+/** Always there, so that it is clear where favorites go. */
+@Composable
+private fun FavoritesRow(favorites: AlbumEntry, onOpen: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 8.dp)
+            .clip(CoverShape)
+            .background(ZetilaceTheme.colors.surface)
+            .clickable(role = Role.Button, onClick = onOpen)
+            .padding(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AlbumCover(favorites.cover, Modifier.size(64.dp).clip(CoverShape), ZetilaceIcons.Heart)
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.filter_favorites),
+                style = ZetilaceTheme.typography.sectionTitle,
+                color = ZetilaceTheme.colors.textPrimary,
+            )
+            Text(
+                text = countText(R.plurals.media_count, favorites.count),
+                style = ZetilaceTheme.typography.caption,
+                color = ZetilaceTheme.colors.textSecondary,
+            )
+        }
+        Icon(
+            imageVector = ZetilaceIcons.HeartFilled,
+            contentDescription = null,
+            modifier = Modifier.padding(end = 8.dp).size(24.dp),
+            tint = ZetilaceTheme.colors.accent,
+        )
+    }
+}
+
 @Composable
 private fun AlbumCell(album: AlbumEntry, onOpen: () -> Unit) {
     val count = countText(R.plurals.media_count, album.count)
-    val marks = listOfNotNull(
-        if (album.isPinned) stringResource(R.string.album_pinned) else null,
-        if (album.isHidden) stringResource(R.string.album_hidden) else null,
-    )
-    val description = (listOf(album.name, count) + marks).joinToString()
+    val pinned = if (album.isPinned) stringResource(R.string.album_pinned) else null
+    val description = listOfNotNull(album.name, count, pinned).joinToString()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -194,7 +260,6 @@ private fun AlbumCell(album: AlbumEntry, onOpen: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
             if (album.isPinned) MarkIcon(ZetilaceIcons.Pin)
-            if (album.isHidden) MarkIcon(ZetilaceIcons.Hidden)
         }
         Text(
             text = count,
@@ -210,15 +275,15 @@ private fun MarkIcon(icon: ImageVector) {
     Icon(icon, contentDescription = null, Modifier.size(16.dp), tint = ZetilaceTheme.colors.textSecondary)
 }
 
-/** A folder icon if there is no [cover], or if it cannot be shown. */
+/** The [icon] if there is no [cover], or if it cannot be shown. */
 @Composable
-internal fun AlbumCover(cover: MediaThumb?, modifier: Modifier) {
+internal fun AlbumCover(cover: MediaThumb?, modifier: Modifier, icon: ImageVector = ZetilaceIcons.Folder) {
     val context = LocalContext.current
     var isMissing by remember(cover) { mutableStateOf(cover == null) }
     Box(modifier.background(ZetilaceTheme.colors.surfaceSubtle), contentAlignment = Alignment.Center) {
         if (cover == null || isMissing) {
             Icon(
-                imageVector = ZetilaceIcons.Folder,
+                imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(28.dp),
                 tint = ZetilaceTheme.colors.textSecondary,

@@ -69,6 +69,7 @@ import com.zetilace.gallery.core.FileAction
 import com.zetilace.gallery.core.MediaFilter
 import com.zetilace.gallery.core.SortBy
 import com.zetilace.gallery.data.AlbumOrder
+import com.zetilace.gallery.data.FAVORITES
 import com.zetilace.gallery.data.MediaAccess
 import com.zetilace.gallery.data.SHARE_LIMIT
 import com.zetilace.gallery.data.Settings
@@ -78,6 +79,7 @@ import com.zetilace.gallery.data.shareMedia
 import com.zetilace.gallery.ui.albums.AlbumOrderItems
 import com.zetilace.gallery.ui.albums.AlbumsScreen
 import com.zetilace.gallery.ui.albums.AlbumsViewModel
+import com.zetilace.gallery.ui.albums.HiddenAlbumsScreen
 import com.zetilace.gallery.ui.components.MenuItem
 import com.zetilace.gallery.ui.components.MenuTitle
 import com.zetilace.gallery.ui.components.MessagePane
@@ -125,7 +127,7 @@ private enum class Tab(@param:StringRes val title: Int, val icon: ImageVector) {
 }
 
 /** Opened from the albums. */
-private enum class Page { Trash, Settings, Locked }
+private enum class Page { Trash, Hidden, Settings, Locked }
 
 private val BarShape = RoundedCornerShape(28.dp)
 private val ButtonShape = RoundedCornerShape(24.dp)
@@ -157,6 +159,7 @@ fun HomeScreen(
     val libraryGrid = rememberLibraryGridState()
     val foundGrid = rememberLibraryGridState()
     val albumList = rememberLazyGridState()
+    val hiddenList = rememberLazyGridState()
     val albumGrid = album?.let { key(it.folder) { rememberLibraryGridState() } }
     val insets = stableInsets.asPaddingValues()
 
@@ -171,7 +174,8 @@ fun HomeScreen(
     }
 
     var openedPage by rememberSaveable { mutableStateOf<Page?>(null) }
-    val page = openedPage.takeIf { tab == Tab.Albums }
+    // A hidden album covers the list it was opened from.
+    val page = openedPage.takeIf { tab == Tab.Albums && (it != Page.Hidden || album == null) }
     val inTrash = page == Page.Trash
     // The grid on screen, if there is one.
     val shown = when {
@@ -245,6 +249,9 @@ fun HomeScreen(
     val openTrash: () -> Unit = { if (canChange) openedPage = Page.Trash else requester.allowAll() }
     val focus = LocalFocusManager.current
     val nothingFiltered = stringResource(R.string.filter_empty)
+    val context = LocalContext.current
+    val hiddenDone = stringResource(R.string.album_hidden_done)
+    val hidden = albumsContent?.albums?.filter { it.isHidden }?.toList().orEmpty()
 
     val content = @Composable { bottomPadding: Dp ->
         val opened = album
@@ -296,11 +303,19 @@ fun HomeScreen(
                 onEmpty = { trash.askToDelete(trashed.orEmpty()) },
                 onBack = { openedPage = null },
             )
+        } else if (page == Page.Hidden) {
+            HiddenAlbumsScreen(
+                albums = hidden,
+                state = hiddenList,
+                bottomPadding = bottomPadding,
+                onBack = { openedPage = null },
+                onOpen = library::openAlbum,
+            )
         } else if (page == Page.Settings) {
             SettingsScreen(
                 settings = chosen,
                 store = store,
-                hidden = albumsContent?.albums?.filter { it.isHidden }?.toList().orEmpty(),
+                hidden = hidden,
                 bottomPadding = bottomPadding,
                 onShow = { library.setHidden(it, false) },
                 onTrash = openTrash,
@@ -327,6 +342,7 @@ fun HomeScreen(
                         order = chosen.albumOrder,
                         onOrder = { order -> store.change { it.copy(albumOrder = order) } },
                         onTrash = openTrash,
+                        onHidden = { openedPage = Page.Hidden },
                         onSettings = { openedPage = Page.Settings },
                     )
                 },
@@ -337,6 +353,7 @@ fun HomeScreen(
             )
         } else {
             val folder = opened.folder
+            val isFavorites = folder == FAVORITES
             val entry = albumsContent?.albums?.find { it.folder == folder }
             LibraryScreen(
                 state = opened.library,
@@ -348,14 +365,16 @@ fun HomeScreen(
                 onWidthChange = setWidth,
                 onFavorite = library::setFavorites,
                 onOpen = open,
-                title = entry?.name ?: folder.name,
-                emptyText = when (albumFilter) {
-                    MediaFilter.All -> stringResource(R.string.album_empty)
+                title = if (isFavorites) stringResource(R.string.filter_favorites) else entry?.name ?: folder.name,
+                emptyText = when {
+                    isFavorites -> stringResource(R.string.favorites_empty)
+                    albumFilter == MediaFilter.All -> stringResource(R.string.album_empty)
                     else -> nothingFiltered
                 },
                 onBack = { library.openAlbum(null) },
                 actions = {
-                    GridMenu(albumFilter, chosen, library::setAlbumFilter, sort) { close ->
+                    val choice = albumFilter.takeUnless { isFavorites }
+                    GridMenu(choice, chosen, library::setAlbumFilter, sort) { close ->
                         if (entry != null) {
                             MenuItem(if (entry.isPinned) R.string.album_unpin else R.string.album_pin) {
                                 close()
@@ -363,7 +382,14 @@ fun HomeScreen(
                             }
                             MenuItem(if (entry.isHidden) R.string.album_unhide else R.string.album_hide) {
                                 close()
-                                library.setHidden(folder, !entry.isHidden)
+                                if (entry.isHidden) {
+                                    library.setHidden(folder, false)
+                                } else {
+                                    library.setHidden(folder, true) {
+                                        library.openAlbum(null)
+                                        Toast.makeText(context, hiddenDone, Toast.LENGTH_LONG).show()
+                                    }
+                                }
                             }
                         }
                         if (canChange && canRename(folder)) {
@@ -564,11 +590,16 @@ private fun AlbumsMenu(
     order: AlbumOrder,
     onOrder: (AlbumOrder) -> Unit,
     onTrash: () -> Unit,
+    onHidden: () -> Unit,
     onSettings: () -> Unit,
 ) = MoreMenu { close ->
     MenuItem(R.string.trash_title) {
         close()
         onTrash()
+    }
+    MenuItem(R.string.settings_hidden) {
+        close()
+        onHidden()
     }
     MenuItem(R.string.settings_title) {
         close()

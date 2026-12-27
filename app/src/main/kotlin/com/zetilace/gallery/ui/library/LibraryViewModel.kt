@@ -11,6 +11,7 @@ import com.zetilace.gallery.core.LibraryQuery
 import com.zetilace.gallery.core.MediaFilter
 import com.zetilace.gallery.core.SearchTerm
 import com.zetilace.gallery.core.searchTerms
+import com.zetilace.gallery.data.FAVORITES
 import com.zetilace.gallery.data.LibraryState
 import com.zetilace.gallery.data.MediaAccess
 import com.zetilace.gallery.data.MediaRepository
@@ -44,7 +45,7 @@ sealed interface LibraryUiState {
     data class Content(val grid: LibraryGrid, val access: MediaAccess) : LibraryUiState
 }
 
-/** The content of one folder. */
+/** The content of one folder, or of all favorites if [folder] is [FAVORITES]. */
 data class AlbumUiState(val folder: FolderRef, val library: LibraryUiState)
 
 class LibraryViewModel(
@@ -79,7 +80,12 @@ class LibraryViewModel(
             if (folder == null) {
                 flowOf(null)
             } else {
-                combine(media.access, media.state, grids(folder, albumFilter)) { access, library, grid ->
+                val grids = if (folder == FAVORITES) {
+                    grids(null, flowOf(MediaFilter.Favorites))
+                } else {
+                    grids(folder, albumFilter)
+                }
+                combine(media.access, media.state, grids) { access, library, grid ->
                     AlbumUiState(folder, libraryUiState(access, library, grid))
                 }
             }
@@ -142,8 +148,8 @@ class LibraryViewModel(
         viewModelScope.launch { if (!media.setPinned(folder, on)) hasFailed = true }
     }
 
-    fun setHidden(folder: FolderRef, on: Boolean) {
-        viewModelScope.launch { if (!media.setHidden(folder, on)) hasFailed = true }
+    fun setHidden(folder: FolderRef, on: Boolean, onSaved: () -> Unit = {}) {
+        viewModelScope.launch { if (media.setHidden(folder, on)) onSaved() else hasFailed = true }
     }
 
     fun onFailureShown() {

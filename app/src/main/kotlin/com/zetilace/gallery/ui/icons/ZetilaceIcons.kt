@@ -71,11 +71,6 @@ object ZetilaceIcons {
     val Heart = icon("Heart", HEART)
     val HeartFilled = icon("HeartFilled", HEART, isFilled = true)
     val Pin = icon("Pin", "M9 4.5h6l-0.8 6 3.3 3.5h-11l3.3-3.5z M12 14v6")
-    val Hidden = icon(
-        "Hidden",
-        "M3 12c2-3.7 5-6 9-6s7 2.3 9 6c-2 3.7-5 6-9 6s-7-2.3-9-6z M9.2 12a2.8 2.8 0 1 0 5.6 0a2.8 2.8 0 1 0-5.6 0 " +
-            "M4.5 19.5l15-15",
-    )
 
     private fun icon(
         name: String,

@@ -197,10 +197,12 @@
     <string name="sort_count">Number of items</string>
     <string name="album_pin">Pin to the top</string>
     <string name="album_unpin">Unpin</string>
-    <string name="album_hide">Hide from library</string>
-    <string name="album_unhide">Show in library</string>
+    <string name="album_hide">Hide album</string>
+    <string name="album_unhide">Show album again</string>
     <string name="album_pinned">Pinned</string>
-    <string name="album_hidden">Hidden from library</string>
+    <string name="album_hidden_done">Album hidden. Find it in the menu of Albums, under “Hidden albums”.</string>
+    <string name="hidden_note">These albums and their photos do not show up in the Library, Albums, Favorites or search. The files stay where they are, so other apps can still show them.</string>
+    <string name="favorites_empty">No favorites yet. Open a photo and tap the heart to collect it here.</string>
 
     <string name="action_delete">Delete</string>
     <string name="trash_title">Trash</string>

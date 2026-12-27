@@ -39,12 +39,20 @@ adb shell input keyevent KEYCODE_BACK
 scroll_to "Private, 2 items"
 tap_text "Private, 2 items"
 tap_text "More options"
-tap_text "Hide from library"
+tap_text "Hide album"
 sleep 1
+start_app
+tap_text "Albums"
+wait_for_text "Favorites"
+if grep -q '"Private, 2 items' "$out/ui.xml"; then fail "A hidden album is still listed"; fi
+tap_text "More options"
+tap_text "Hidden albums"
+wait_for_text "Private, 2 items"
+screenshot hidden-albums
 open_settings Albums "More options" Settings
-scroll_to "Show in library"
+scroll_to "Show album again"
 screenshot hidden
-tap_text "Show in library"
+tap_text "Show album again"
 wait_for_text "No album is hidden. To hide one, open it and use its menu."
 
 echo "== Language"

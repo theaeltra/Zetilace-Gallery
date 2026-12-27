@@ -75,9 +75,15 @@ internal fun SettingsScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = bottomPadding)) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(stableInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = bottomPadding),
+    ) {
         ScreenTitle(stringResource(R.string.settings_title), onBack = onBack)
-        Column(Modifier.windowInsetsPadding(stableInsets.only(WindowInsetsSides.Horizontal))) {
+        Column {
             Section(R.string.settings_look)
             MenuRow(R.string.settings_theme, stringResource(settings.theme.label)) { close ->
                 for (choice in ThemeChoice.entries) {
