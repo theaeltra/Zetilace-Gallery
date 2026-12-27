@@ -5,6 +5,8 @@ import android.util.Log
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -13,6 +15,8 @@ import kotlinx.coroutines.withContext
  */
 class ScanLog(private val context: Context, private val media: MediaRepository) {
     private val folder = File(context.filesDir, "scans")
+
+    private val scanning = Mutex()
 
     /** Written by processes that died. Listed before this one writes anything. */
     private val interrupted by lazy { folder.listFiles().orEmpty().toList() }
@@ -34,14 +38,16 @@ class ScanLog(private val context: Context, private val media: MediaRepository) 
         entry?.delete()
     }
 
-    /** [changed] are files that appeared, disappeared or were replaced. */
+    /** [changed] are files that appeared, disappeared or were replaced. Can take minutes. */
     suspend fun finish(entry: File?, changed: Collection<String>) {
-        withContext(Dispatchers.IO) {
-            try {
-                rescan(context, changed)
-                entry?.delete()
-            } catch (e: RuntimeException) {
-                Log.w(TAG, "Could not update MediaStore", e)
+        scanning.withLock {
+            withContext(Dispatchers.IO) {
+                try {
+                    rescan(context, changed)
+                    entry?.delete()
+                } catch (e: RuntimeException) {
+                    Log.w(TAG, "Could not update MediaStore", e)
+                }
             }
         }
         withContext(Dispatchers.Main) { media.refresh() }
@@ -66,7 +72,7 @@ class ScanLog(private val context: Context, private val media: MediaRepository) 
         // Copies may have been given another name than the one that was wanted.
         val unknown = entry.added.mapNotNull { File(it).parentFile }.distinct().flatMap { parent ->
             val known = filesIn(context, parent.path).toHashSet()
-            parent.listFiles().orEmpty().filter { !it.name.startsWith('.') && it.isFile && it.path !in known }
+            parent.listFiles().orEmpty().filter { !it.name.startsWith('.') && it.path !in known && it.isFile }
         }
         return entry.removed.filterNot { File(it).exists() } +
             entry.added.filter { File(it).exists() } +

@@ -88,7 +88,7 @@ class AlbumRepository(
         val volume = mediaVolumes(context).find { it.name == folder.volume }
             ?: return@withContext FileOutcome.Failed(FailureReason.StorageGone, "")
         val old = volume.path(folder)
-        val files = filesIn(context, old)
+        val files = (filesIn(context, old) + filesOnDisk(old)).distinct()
         val moved = File(old).resolveSibling(name).path.let { new -> files.map { new + it.substring(old.length) } }
         val scan = scans.open(removed = files, added = moved)
         val outcome = FileOps.renameFolder(old, name)

@@ -91,7 +91,9 @@ class FileJobs(
             combine(media.access, media.state, media.volumes) { access, state, volumes ->
                 volumes.takeIf { access == MediaAccess.Full && state is LibraryState.Ready }
             }.distinctUntilChanged().collect { volumes ->
-                if (!volumes.isNullOrEmpty()) turn.withLock { recover() }
+                if (volumes.isNullOrEmpty()) return@collect
+                turn.withLock { recover() }
+                scans.catchUp()
             }
         }
     }
@@ -105,7 +107,9 @@ class FileJobs(
         val started = round.get()
         scope.launch(Dispatchers.IO) {
             try {
-                turn.withLock { run(job, target, started) }
+                val (scan, changed) = turn.withLock { run(job, target, started) }
+                // The next job does not have to wait for this.
+                scans.finish(scan, changed)
             } finally {
                 pending.decrementAndGet()
             }
@@ -140,7 +144,8 @@ class FileJobs(
 
     fun dismiss(id: Long) = _summaries.update { all -> all.filter { it.id != id } }
 
-    private suspend fun run(wanted: FileJob, target: String?, started: Int) {
+    /** Returns what [ScanLog.finish] needs. */
+    private suspend fun run(wanted: FileJob, target: String?, started: Int): Pair<File?, List<String>> {
         recover()
         // The jobs before this one may have changed the folder since the user was asked.
         val job = keepChanged(wanted, ::stampOf)
@@ -162,7 +167,7 @@ class FileJobs(
         }
         val undo = if (target == null) null else undoOf(job, outcomes, mediaVolumes(context).map { it.root })
         _summaries.update { it + summaryOf(ids.incrementAndGet(), job.action, target, outcomes, undo) }
-        scans.finish(scan, changedPaths(job, outcomes))
+        return scan to changedPaths(job, outcomes)
     }
 
     private suspend fun execute(job: FileJob, target: String?, started: Int): List<FileOutcome> = coroutineScope {
@@ -193,15 +198,14 @@ class FileJobs(
     }
 
     /** Holds [turn]. Repeated before every job, because what is left on a removed card has to wait for its return. */
-    private suspend fun recover() {
+    private fun recover() {
         val restored = try {
             FileOps.recover(journal, mediaVolumes(context).map { it.root })
         } catch (e: RuntimeException) {
             Log.w(TAG, "Could not clean up after an interrupted job", e)
             emptyList()
         }
-        if (restored.isNotEmpty()) scans.finish(null, restored)
-        scans.catchUp()
+        if (restored.isNotEmpty()) scope.launch { scans.finish(null, restored) }
     }
 
     private companion object {

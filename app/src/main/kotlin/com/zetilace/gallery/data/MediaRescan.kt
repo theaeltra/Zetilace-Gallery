@@ -57,6 +57,16 @@ internal fun filesIn(context: Context, folder: String): List<String> {
     return paths
 }
 
+/** The files below [folder] that are really there. MediaStore does not know those that still wait for their scan. */
+internal fun filesOnDisk(folder: String): List<String> {
+    val root = File(folder)
+    return root.walkTopDown()
+        .onEnter { it == root || !it.name.startsWith('.') }
+        .filter { !it.name.startsWith('.') && it.isFile }
+        .map { it.path }
+        .toList()
+}
+
 private suspend fun scan(context: Context, paths: List<String>) = suspendCancellableCoroutine { done ->
     val left = AtomicInteger(paths.size)
     MediaScannerConnection.scanFile(context, paths.toTypedArray(), null) { _, _ ->
