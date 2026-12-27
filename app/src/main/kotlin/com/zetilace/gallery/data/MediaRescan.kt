@@ -32,6 +32,31 @@ internal suspend fun rescan(context: Context, paths: Collection<String>) = withC
     }
 }
 
+/** Everything MediaStore knows below [folder], at any depth. */
+internal fun filesIn(context: Context, folder: String): List<String> {
+    @Suppress("DEPRECATION")
+    val data = MediaStore.MediaColumns.DATA
+    val paths = ArrayList<String>()
+    try {
+        context.contentResolver.query(
+            MediaStore.Files.getContentUri("external"),
+            arrayOf(data),
+            "$data>=? AND $data<?",
+            // '0' follows '/'.
+            arrayOf("$folder/", folder + "0"),
+            null,
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val path = cursor.getString(0) ?: continue
+                if (path.startsWith("$folder/", ignoreCase = true)) paths += path
+            }
+        }
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "Could not list files", e)
+    }
+    return paths
+}
+
 private suspend fun scan(context: Context, paths: List<String>) = suspendCancellableCoroutine { done ->
     val left = AtomicInteger(paths.size)
     MediaScannerConnection.scanFile(context, paths.toTypedArray(), null) { _, _ ->

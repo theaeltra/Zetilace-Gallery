@@ -106,6 +106,13 @@
     <string name="conflict_skip">Skip this file</string>
     <string name="conflict_replace">Replace the file that is there</string>
     <string name="conflict_continue">Continue</string>
+    <string name="conflict_back">Back</string>
+    <string name="conflict_replace_confirm">Replace</string>
+    <plurals name="conflict_replace_title">
+        <item quantity="one">Replace %1$s file?</item>
+        <item quantity="other">Replace %1$s files?</item>
+    </plurals>
+    <string name="conflict_replace_text">What is in %1$s under the same name now will be deleted permanently. This cannot be undone.</string>
     <plurals name="conflict_for_all">
         <item quantity="one">Do this for %1$s file</item>
         <item quantity="other">Do this for all %1$s files</item>

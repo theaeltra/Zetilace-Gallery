@@ -31,16 +31,8 @@ class FolderStore(context: Context) {
 
     /** Also moves the folders inside of [old]. */
     fun rename(old: FolderRef, new: FolderRef) {
-        val rename = { folder: FolderRef ->
-            when {
-                folder == old -> new
-                folder.volume == old.volume && folder.path.startsWith(old.path + "/") ->
-                    FolderRef(new.volume, new.path + folder.path.substring(old.path.length))
-                else -> folder
-            }
-        }
-        change(CREATED) { it.map(rename) }
-        change(RECENT) { it.map(rename) }
+        change(CREATED) { renamed(it, old, new) }
+        change(RECENT) { renamed(it, old, new) }
     }
 
     /** Volume names have no slash, so the first one ends the volume. */
@@ -49,7 +41,7 @@ class FolderStore(context: Context) {
         return List(values.length()) {
             val value = values.getString(it)
             FolderRef(value.substringBefore('/'), value.substringAfter('/'))
-        }
+        }.distinct()
     }
 
     @Synchronized
@@ -65,3 +57,13 @@ class FolderStore(context: Context) {
         const val RECENT_LIMIT = 6
     }
 }
+
+/** A folder that was deleted elsewhere may still be listed under the new name, so the result could hold it twice. */
+internal fun renamed(folders: List<FolderRef>, old: FolderRef, new: FolderRef): List<FolderRef> = folders.map {
+    when {
+        it == old -> new
+        it.volume == old.volume && it.path.startsWith(old.path + "/") ->
+            FolderRef(new.volume, new.path + it.path.substring(old.path.length))
+        else -> it
+    }
+}.distinct()

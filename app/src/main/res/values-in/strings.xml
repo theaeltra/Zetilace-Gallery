@@ -102,6 +102,12 @@
     <string name="conflict_skip">Lewati file ini</string>
     <string name="conflict_replace">Ganti file yang ada</string>
     <string name="conflict_continue">Lanjut</string>
+    <string name="conflict_back">Kembali</string>
+    <string name="conflict_replace_confirm">Ganti</string>
+    <plurals name="conflict_replace_title">
+        <item quantity="other">Ganti %1$s file?</item>
+    </plurals>
+    <string name="conflict_replace_text">File bernama sama yang sekarang ada di %1$s akan dihapus permanen. Ini tidak bisa diurungkan.</string>
     <plurals name="conflict_for_all">
         <item quantity="other">Terapkan ke semua %1$s file</item>
     </plurals>

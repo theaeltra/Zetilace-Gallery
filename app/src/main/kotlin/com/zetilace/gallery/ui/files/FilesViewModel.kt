@@ -18,8 +18,10 @@ import com.zetilace.gallery.data.FileJobs
 import com.zetilace.gallery.data.JobSummary
 import com.zetilace.gallery.data.MediaRepository
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What the user is asked before files are copied or moved. */
 sealed interface FilesStep {
@@ -79,9 +81,14 @@ class FilesViewModel(
         if (pick.isWorking) return
         step = pick.copy(isWorking = true)
         preparation = viewModelScope.launch {
-            val items = itemsFor(media.paths(pick.media), target.path)
+            val paths = media.paths(pick.media)
+            val items = withContext(Dispatchers.Default) { itemsFor(paths, target.path) }
             if (items.isEmpty()) {
-                step = FilesStep.AlreadyThere(target.name)
+                step = if (paths.isEmpty()) {
+                    FilesStep.Impossible(FailureReason.SourceMissing)
+                } else {
+                    FilesStep.AlreadyThere(target.name)
+                }
                 return@launch
             }
             val job = FileJob(pick.action, items)
@@ -90,16 +97,18 @@ class FilesViewModel(
                 is JobCheck.Ready -> when {
                     check.neededBytes > check.freeBytes ->
                         step = FilesStep.NoSpace(storage, check.neededBytes - check.freeBytes)
-                    check.conflicts.isNotEmpty() -> step = FilesStep.Conflicts(job, target, check.conflicts)
+                    check.conflicts.isNotEmpty() ->
+                        step = FilesStep.Conflicts(jobs.stamped(job, check.conflicts), target, check.conflicts)
                     else -> start(job, target)
                 }
             }
         }
     }
 
-    /** Settles the current conflict, or all that are left. */
-    fun resolve(choice: ConflictChoice, forAll: Boolean) {
+    /** Settles the conflict [at], or all from there on. Does nothing if it is settled already. */
+    fun resolve(at: Int, choice: ConflictChoice, forAll: Boolean) {
         val step = step as? FilesStep.Conflicts ?: return
+        if (at != step.at) return
         val next = step.resolved(choice, forAll)
         if (next.left == 0) start(next.job, next.target) else this.step = next
     }

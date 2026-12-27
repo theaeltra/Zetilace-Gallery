@@ -33,11 +33,18 @@ enum class FailureReason {
     }
 }
 
-/** [target] is the full path wanted for the result, including the file name. */
+/** Tells whether a file is still the same one. */
+data class FileStamp(val bytes: Long, val modifiedMs: Long)
+
+/**
+ * [target] is the full path wanted for the result, including the file name. [replaces] is the file that the user was
+ * asked about, if there was one.
+ */
 data class FileItem(
     val source: String,
     val target: String,
     val conflict: ConflictChoice = ConflictChoice.KeepBoth,
+    val replaces: FileStamp? = null,
 )
 
 data class FileJob(val action: FileAction, val items: List<FileItem>)

@@ -134,6 +134,9 @@ tap_text "Copy 5 items to Copied"
 tap_text "Replace the file that is there"
 tap_text "Do this for all 5 files"
 tap_text "Continue"
+wait_for_text "Replace 5 files?"
+screenshot replace
+tap_text "Replace"
 wait_for_text "5 items copied to Copied"
 replaced="$(sums Copied)"
 [ "$(wc -l <<< "$replaced")" = 10 ] || fail "Replacing files left: $replaced"
@@ -151,8 +154,12 @@ read -r left top right bottom <<< "$(bounds_of "Copy 3 items to Stopped")"
 adb shell "input tap $(((left + right) / 2)) $(((top + bottom) / 2))
     end=\$((SECONDS + 20))
     while [ \$SECONDS -lt \$end ]; do
+        # One copy is complete, and another one is not.
         set -- $pictures/Stopped/.zg-*
-        if [ -e \"\$1\" ]; then break; fi
+        if [ ! -e \"\$1\" ]; then continue; fi
+        for copy in $pictures/Stopped/big_*; do
+            if [ -s \"\$copy\" ]; then break 2; fi
+        done
     done
     am force-stop $app"
 sleep 1
@@ -170,6 +177,14 @@ if grep -q '^\.zg-' <<< "$left_behind"; then fail "Not cleaned up: $left_behind"
 if [ -n "$left_behind" ]; then
     copies="$(sums Stopped)"
     [ "$(comm -12 <(echo "$copies") <(echo "$big"))" = "$copies" ] || fail "Incomplete copies: $copies"
+    # The app was stopped before it could tell MediaStore about them.
+    for _ in $(seq 1 30); do
+        known="$(adb shell content query --uri content://media/external/file --projection _data |
+            grep -c '/Pictures/Stopped/big_' || true)"
+        if [ "$known" = "$(wc -l <<< "$copies")" ]; then break; fi
+        sleep 1
+    done
+    [ "$known" = "$(wc -l <<< "$copies")" ] || fail "MediaStore knows $known of these copies: $copies"
 fi
 expect_files Big "$big" "originals after cleaning up"
 check_alive

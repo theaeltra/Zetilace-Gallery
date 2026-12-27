@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -32,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -47,18 +49,34 @@ import com.zetilace.gallery.data.Storage
 import com.zetilace.gallery.ui.albums.FolderEdit
 import com.zetilace.gallery.ui.components.countText
 import com.zetilace.gallery.ui.theme.ZetilaceTheme
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun ConflictDialog(
     step: FilesStep.Conflicts,
-    onResolve: (ConflictChoice, forAll: Boolean) -> Unit,
+    onResolve: (at: Int, ConflictChoice, forAll: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var choice by rememberSaveable { mutableStateOf(ConflictChoice.KeepBoth) }
-    var forAll by rememberSaveable { mutableStateOf(false) }
+    // Every question starts with the safe answer.
+    var choice by rememberSaveable(step.at) { mutableStateOf(ConflictChoice.KeepBoth) }
+    var forAll by rememberSaveable(step.at) { mutableStateOf(false) }
+    var isReplacing by rememberSaveable(step.at) { mutableStateOf(false) }
+    if (isReplacing) {
+        ReplaceDialog(
+            count = if (forAll) step.left else 1,
+            folder = step.target.name,
+            onReplace = { onResolve(step.at, ConflictChoice.Replace, forAll) },
+            onBack = { isReplacing = false },
+        )
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { DialogButton(R.string.conflict_continue) { onResolve(choice, forAll) } },
+        confirmButton = {
+            DialogButton(R.string.conflict_continue) {
+                if (choice == ConflictChoice.Replace) isReplacing = true else onResolve(step.at, choice, forAll)
+            }
+        },
         dismissButton = { DialogButton(R.string.cancel, onClick = onDismiss) },
         title = { Text(stringResource(R.string.conflict_title)) },
         text = {
@@ -91,6 +109,30 @@ internal fun ConflictDialog(
                 }
             }
         },
+    )
+}
+
+@Composable
+private fun ReplaceDialog(count: Int, folder: String, onReplace: () -> Unit, onBack: () -> Unit) {
+    // A second tap on the button before must not count as an answer.
+    var isReady by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(REPLACE_DELAY_MS)
+        isReady = true
+    }
+    AlertDialog(
+        onDismissRequest = onBack,
+        confirmButton = { DialogButton(R.string.conflict_back, onClick = onBack) },
+        dismissButton = {
+            DialogButton(
+                text = R.string.conflict_replace_confirm,
+                isEnabled = isReady,
+                color = ZetilaceTheme.colors.danger,
+                onClick = onReplace,
+            )
+        },
+        title = { Text(countText(R.plurals.conflict_replace_title, count)) },
+        text = { Text(stringResource(R.string.conflict_replace_text, folder)) },
     )
 }
 
@@ -202,11 +244,23 @@ internal fun FolderDialog(
 }
 
 @Composable
-private fun DialogButton(@StringRes text: Int, isEnabled: Boolean = true, onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp), enabled = isEnabled) {
+private fun DialogButton(
+    @StringRes text: Int,
+    isEnabled: Boolean = true,
+    color: Color = ZetilaceTheme.colors.accent,
+    onClick: () -> Unit,
+) {
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = 48.dp),
+        enabled = isEnabled,
+        colors = ButtonDefaults.textButtonColors(contentColor = color),
+    ) {
         Text(stringResource(text), style = ZetilaceTheme.typography.body)
     }
 }
+
+private const val REPLACE_DELAY_MS = 500L
 
 @StringRes
 internal fun reasonText(reason: FailureReason): Int = when (reason) {

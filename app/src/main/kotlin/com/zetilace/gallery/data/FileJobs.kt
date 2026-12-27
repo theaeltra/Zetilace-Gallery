@@ -10,6 +10,7 @@ import com.zetilace.gallery.core.FileItem
 import com.zetilace.gallery.core.FileOps
 import com.zetilace.gallery.core.FileOutcome
 import com.zetilace.gallery.core.FileProgress
+import com.zetilace.gallery.core.FileStamp
 import com.zetilace.gallery.core.JobCheck
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
@@ -23,7 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -56,7 +57,12 @@ data class JobSummary(
 )
 
 /** Runs copies and moves one after another, for as long as the process lives. */
-class FileJobs(private val context: Context, private val scope: CoroutineScope, private val media: MediaRepository) {
+class FileJobs(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val media: MediaRepository,
+    private val scans: ScanLog,
+) {
     private val _running = MutableStateFlow<RunningJob?>(null)
     val running: StateFlow<RunningJob?> = _running.asStateFlow()
 
@@ -72,7 +78,6 @@ class FileJobs(private val context: Context, private val scope: CoroutineScope, 
 
     private val journal = File(context.filesDir, "journal")
     private val turn = Mutex()
-    private var isRecovered = false
     private val ids = AtomicLong()
 
     /** Jobs started before the last [cancelAll] do not run. */
@@ -85,8 +90,9 @@ class FileJobs(private val context: Context, private val scope: CoroutineScope, 
         scope.launch(Dispatchers.IO) {
             combine(media.access, media.state) { access, state ->
                 access == MediaAccess.Full && state is LibraryState.Ready
-            }.first { it }
-            turn.withLock { recover() }
+            }.distinctUntilChanged().collect { isUsable ->
+                if (isUsable) turn.withLock { recover() }
+            }
         }
     }
 
@@ -109,6 +115,13 @@ class FileJobs(private val context: Context, private val scope: CoroutineScope, 
 
     suspend fun check(job: FileJob): JobCheck = withContext(Dispatchers.IO) { FileOps.check(job) }
 
+    /** Notes which files are in the way of the items at [conflicts], so that only these can be replaced. */
+    suspend fun stamped(job: FileJob, conflicts: List<Int>): FileJob = withContext(Dispatchers.IO) {
+        val items = job.items.toMutableList()
+        for (at in conflicts) items[at] = items[at].copy(replaces = stampOf(items[at].target))
+        job.copy(items = items)
+    }
+
     /** Finished files stay where they are, the rest remains untouched. */
     fun cancel() {
         _running.update { it?.copy(isCancelling = true) }
@@ -127,9 +140,17 @@ class FileJobs(private val context: Context, private val scope: CoroutineScope, 
 
     fun dismiss(id: Long) = _summaries.update { all -> all.filter { it.id != id } }
 
-    private suspend fun run(job: FileJob, target: String?, started: Int) {
+    private suspend fun run(wanted: FileJob, target: String?, started: Int) {
         recover()
+        // The jobs before this one may have changed the folder since the user was asked.
+        val job = keepChanged(wanted, ::stampOf)
+        val isMove = job.action == FileAction.Move
+        var scan: File? = null
         val outcomes = if (started == round.get()) {
+            scan = scans.open(
+                removed = if (isMove) job.items.map { it.source } else emptyList(),
+                added = job.items.map { it.target },
+            )
             execute(job, target, started)
         } else {
             job.items.map { FileOutcome.Failed(FailureReason.Cancelled, "") }
@@ -141,12 +162,7 @@ class FileJobs(private val context: Context, private val scope: CoroutineScope, 
         }
         val undo = if (target == null) null else undoOf(job, outcomes, mediaVolumes(context).map { it.root })
         _summaries.update { it + summaryOf(ids.incrementAndGet(), job.action, target, outcomes, undo) }
-        try {
-            rescan(context, changedPaths(job, outcomes))
-        } catch (e: RuntimeException) {
-            Log.w(TAG, "Could not update MediaStore", e)
-        }
-        withContext(Dispatchers.Main) { media.refresh() }
+        scans.finish(scan, changedPaths(job, outcomes))
     }
 
     private suspend fun execute(job: FileJob, target: String?, started: Int): List<FileOutcome> = coroutineScope {
@@ -176,19 +192,16 @@ class FileJobs(private val context: Context, private val scope: CoroutineScope, 
         }
     }
 
-    /** Holds [turn]. */
+    /** Holds [turn]. Repeated before every job, because what is left on a removed card has to wait for its return. */
     private suspend fun recover() {
-        if (isRecovered) return
-        try {
-            val restored = FileOps.recover(journal, mediaVolumes(context).map { it.root })
-            isRecovered = true
-            if (restored.isNotEmpty()) {
-                rescan(context, restored)
-                withContext(Dispatchers.Main) { media.refresh() }
-            }
+        val restored = try {
+            FileOps.recover(journal, mediaVolumes(context).map { it.root })
         } catch (e: RuntimeException) {
             Log.w(TAG, "Could not clean up after an interrupted job", e)
+            emptyList()
         }
+        if (restored.isNotEmpty()) scans.finish(null, restored)
+        scans.catchUp()
     }
 
     private companion object {
@@ -196,6 +209,18 @@ class FileJobs(private val context: Context, private val scope: CoroutineScope, 
         const val PROGRESS_MS = 100L
     }
 }
+
+private fun stampOf(path: String): FileStamp? =
+    File(path).run { if (exists()) FileStamp(length(), lastModified()) else null }
+
+/** Files are only replaced if they are the ones that the user was asked about. Otherwise both are kept. */
+internal fun keepChanged(job: FileJob, stampOf: (path: String) -> FileStamp?): FileJob = job.copy(
+    items = job.items.map { item ->
+        val isAgreed = item.conflict != ConflictChoice.Replace ||
+            (item.replaces != null && item.replaces == stampOf(item.target))
+        if (isAgreed) item else item.copy(conflict = ConflictChoice.KeepBoth)
+    },
+)
 
 private fun summaryOf(id: Long, action: FileAction, target: String?, outcomes: List<FileOutcome>, undo: FileJob?) =
     JobSummary(

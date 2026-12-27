@@ -6,6 +6,7 @@ import com.zetilace.gallery.core.FileAction
 import com.zetilace.gallery.core.FileItem
 import com.zetilace.gallery.core.FileJob
 import com.zetilace.gallery.core.FileOutcome
+import com.zetilace.gallery.core.FileStamp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -49,5 +50,19 @@ class FileJobsTest {
             FileOutcome.Failed(FailureReason.SourceMissing, ""),
         )
         assertEquals(listOf(a.target, b.source), changedPaths(FileJob(FileAction.Move, listOf(a, b)), failed))
+    }
+
+    @Test
+    fun `only the file that the user was asked about is replaced`() {
+        val stamp = FileStamp(10, 1000)
+        val replacing = a.copy(conflict = ConflictChoice.Replace, replaces = stamp)
+        val job = FileJob(FileAction.Copy, listOf(replacing, b.copy(conflict = ConflictChoice.Skip)))
+        assertEquals(job, keepChanged(job) { stamp })
+
+        val keeping = replacing.copy(conflict = ConflictChoice.KeepBoth)
+        assertEquals(keeping, keepChanged(job) { FileStamp(11, 1000) }.items[0])
+        assertEquals(keeping, keepChanged(job) { null }.items[0])
+        val unknown = FileJob(FileAction.Copy, listOf(replacing.copy(replaces = null)))
+        assertEquals(ConflictChoice.KeepBoth, keepChanged(unknown) { null }.items[0].conflict)
     }
 }

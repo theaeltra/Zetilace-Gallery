@@ -1,8 +1,6 @@
 package com.zetilace.gallery.data
 
 import android.content.Context
-import android.provider.MediaStore
-import android.util.Log
 import androidx.compose.runtime.Immutable
 import com.zetilace.gallery.core.FailureReason
 import com.zetilace.gallery.core.FileOps
@@ -10,10 +8,12 @@ import com.zetilace.gallery.core.FileOutcome
 import com.zetilace.gallery.core.FolderRef
 import java.io.File
 import java.text.Collator
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** A folder on the device. [path] is absolute. */
 @Immutable
@@ -36,8 +36,10 @@ data class AlbumsContent(val storages: List<Storage>, val recent: List<AlbumEntr
 
 class AlbumRepository(
     private val context: Context,
+    private val scope: CoroutineScope,
     private val media: MediaRepository,
     private val folders: FolderStore,
+    private val scans: ScanLog,
 ) {
     /** Changes when folders were created, renamed or used. */
     val changes: StateFlow<Int> = folders.changes
@@ -86,48 +88,26 @@ class AlbumRepository(
         val volume = mediaVolumes(context).find { it.name == folder.volume }
             ?: return@withContext FileOutcome.Failed(FailureReason.StorageGone, "")
         val old = volume.path(folder)
-        val files = filesIn(old)
+        val files = filesIn(context, old)
+        val moved = File(old).resolveSibling(name).path.let { new -> files.map { new + it.substring(old.length) } }
+        val scan = scans.open(removed = files, added = moved)
         val outcome = FileOps.renameFolder(old, name)
-        if (outcome is FileOutcome.Done) {
-            withContext(NonCancellable) {
-                folders.rename(folder, folderAt(volume.name, volume.root, outcome.path))
-                rescan(context, files + files.map { outcome.path + it.substring(old.length) })
-                withContext(Dispatchers.Main) { media.refresh() }
-            }
+        if (outcome !is FileOutcome.Done) {
+            scans.discard(scan)
+            return@withContext outcome
         }
+        folders.rename(folder, folderAt(volume.name, volume.root, outcome.path))
+        // Goes on without the screen that asked for it, which only waits long enough to show most folders complete.
+        val update = scope.launch { scans.finish(scan, files + moved) }
+        withTimeoutOrNull(RENAME_WAIT_MS) { update.join() }
         outcome
     }
 
     /** Remembers [folder] as a target. */
     suspend fun use(folder: FolderRef) = withContext(Dispatchers.IO) { folders.use(folder) }
 
-    /** Everything MediaStore knows below [folder], at any depth. */
-    private fun filesIn(folder: String): List<String> {
-        @Suppress("DEPRECATION")
-        val data = MediaStore.MediaColumns.DATA
-        val paths = ArrayList<String>()
-        try {
-            context.contentResolver.query(
-                MediaStore.Files.getContentUri("external"),
-                arrayOf(data),
-                "$data>=? AND $data<?",
-                // '0' follows '/'.
-                arrayOf("$folder/", folder + "0"),
-                null,
-            )?.use { cursor ->
-                while (cursor.moveToNext()) {
-                    val path = cursor.getString(0) ?: continue
-                    if (path.startsWith("$folder/", ignoreCase = true)) paths += path
-                }
-            }
-        } catch (e: RuntimeException) {
-            Log.w(TAG, "Could not list files", e)
-        }
-        return paths
-    }
-
     private companion object {
-        const val TAG = "AlbumRepository"
+        const val RENAME_WAIT_MS = 5_000L
         const val PICTURES = "Pictures"
     }
 }
