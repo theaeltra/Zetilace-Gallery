@@ -21,6 +21,23 @@ drag_scroller() {
     adb shell input swipe "$x" $(((top + bottom) / 2)) "$x" "$1" 1500
 }
 
+# Text of the bar at the top, which names the day of the first photos.
+top_label() {
+    dump_ui > "$out/ui.xml" || fail "Screen could not be read"
+    python3 - "$out/ui.xml" <<'PY'
+import re, sys
+import xml.etree.ElementTree as tree
+texts = [n for n in tree.parse(sys.argv[1]).iter("node") if n.get("text")]
+print(min(texts, key=lambda n: int(re.findall(r"-?\d+", n.get("bounds"))[1])).get("text"))
+PY
+}
+
+expect_label() {
+    local label
+    label="$(top_label)"
+    [ "$label" = "$1" ] || fail "$2: the grid moved from '$1' to '$label'"
+}
+
 fling() {
     for _ in $(seq 1 "$1"); do
         adb shell input swipe "$middle" "$2" "$middle" "$3" 80
@@ -72,13 +89,27 @@ echo "== Rotation, dark theme, language and font size"
 drag_scroller $((height / 2)) -300
 sleep 2
 screenshot half
+portrait="$(top_label)"
+echo "Day at the top: $portrait"
+[ "$portrait" != "Library" ] || fail "The grid is still at the top"
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1
 sleep 4
 screenshot half-landscape
+landscape="$(top_label)"
+adb shell input keyevent KEYCODE_HOME
+sleep 3
+adb shell am kill "$app"
+sleep 1
+if adb shell pidof "$app"; then fail "The app was not stopped in the background"; fi
+adb shell am start -W -n "$app/com.zetilace.gallery.MainActivity"
+wait_for_text "$landscape"
+screenshot half-restored
+expect_label "$landscape" "Restart by the system"
 adb shell settings put system user_rotation 0
 sleep 3
 screenshot half-portrait
+expect_label "$portrait" "Rotation"
 adb shell cmd uimode night yes
 adb shell cmd locale set-app-locales "$app" --locales in
 adb shell settings put system font_scale 2.0

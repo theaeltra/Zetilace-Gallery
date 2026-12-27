@@ -82,7 +82,8 @@ install_app() {
 
 start_app() {
     adb shell am force-stop "$app"
-    adb shell am start -W -n "$app/com.zetilace.gallery.MainActivity"
+    # A settings page opened by the app would otherwise stay on top of it.
+    adb shell am start -W --activity-clear-task -n "$app/com.zetilace.gallery.MainActivity"
 }
 
 screenshot() {
