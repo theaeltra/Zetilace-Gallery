@@ -1,13 +1,13 @@
-//! What the user decided about media, see `UserData.kt`.
+//! What the user decided about media, see `UserData.kt`. Changes return whether anything is different now.
 
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 use std::path::PathBuf;
 
-use jni::EnvUnowned;
 use jni::errors::ThrowRuntimeExAndDefault;
 use jni::objects::{JByteArray, JClass, JLongArray};
 use jni::sys::{JNI_FALSE, jboolean, jint, jlong};
+use jni::{Env, EnvUnowned};
 use zg_core::{Place, UserStore, wire};
 
 use crate::{BridgeError, LIBRARIES, Result, USERS, longs, text};
@@ -35,15 +35,14 @@ pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeUserFavor
     volume: JByteArray<'local>,
     ids: JLongArray<'local>,
     on: jboolean,
-) {
+) -> jboolean {
     env.with_env(|env| -> Result<_> {
         let snapshot = LIBRARIES.get(library)?.current().snapshot;
         let (volume, ids) = (text(env, &volume)?, longs(env, &ids)?);
         let places = snapshot.places(&volume, &ids);
-        USERS
+        Ok(USERS
             .get(user)?
-            .change(|data| data.set_favorites(places, on != JNI_FALSE))?;
-        Ok(())
+            .change(|data| data.set_favorites(places, on != JNI_FALSE))?)
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }
@@ -58,17 +57,16 @@ pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeUserFolde
     volume: JByteArray<'local>,
     folder: JByteArray<'local>,
     on: jboolean,
-) {
+) -> jboolean {
     env.with_env(|env| -> Result<_> {
         let folder = Place::new(text(env, &volume)?, text(env, &folder)?);
         let on = on != JNI_FALSE;
         let user = USERS.get(user)?;
-        match mark {
+        Ok(match mark {
             0 => user.change(|data| data.set_pinned(folder, on))?,
             1 => user.change(|data| data.set_hidden(folder, on))?,
             _ => return Err(BridgeError::Argument("unknown mark")),
-        };
-        Ok(())
+        })
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }
@@ -89,45 +87,76 @@ pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeUserFolde
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
-/// `moves` holds the old and the new place of every file in turn, see `wire::read_places`.
+/// `moves` holds the old and the new place of every file in turn, see `wire::read_places`. The old
+/// places keep their marks unless `is_done`.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeUserMoved<'local>(
+pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeUserFilesMove<'local>(
     mut env: EnvUnowned<'local>,
     _class: JClass<'local>,
     user: jlong,
     moves: JByteArray<'local>,
-) {
+    is_done: jboolean,
+) -> jboolean {
     env.with_env(|env| -> Result<_> {
-        let places = wire::read_places(&env.convert_byte_array(&moves)?)
-            .ok_or(BridgeError::Argument("damaged list of files"))?;
+        let places = places(env, &moves)?;
         let (moves, []) = places.as_chunks::<2>() else {
             return Err(BridgeError::Argument("a file without a new place"));
         };
-        USERS.get(user)?.change(|data| {
+        Ok(USERS.get(user)?.change(|data| {
             for [from, to] in moves {
-                data.file_moved(from, to.clone());
+                if is_done == JNI_FALSE {
+                    data.file_moves(from, to.clone());
+                } else {
+                    data.file_moved(from, to.clone());
+                }
             }
-        })?;
-        Ok(())
+        })?)
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+/// Files at `files`, see `wire::read_places`, are no favorites anymore.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeUserFolderRenamed<'local>(
+pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeUserFilesForget<'local>(
     mut env: EnvUnowned<'local>,
     _class: JClass<'local>,
     user: jlong,
+    files: JByteArray<'local>,
+) -> jboolean {
+    env.with_env(|env| -> Result<_> {
+        let files = places(env, &files)?;
+        Ok(USERS
+            .get(user)?
+            .change(|data| data.set_favorites(files, false))?)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// `step` is 0 before the folder is renamed, 1 if that failed, and 2 once the index knows about it.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeUserFolderMove<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    user: jlong,
+    step: jint,
     volume: JByteArray<'local>,
     old: JByteArray<'local>,
     new: JByteArray<'local>,
-) {
+) -> jboolean {
     env.with_env(|env| -> Result<_> {
         let (volume, old, new) = (text(env, &volume)?, text(env, &old)?, text(env, &new)?);
-        USERS
-            .get(user)?
-            .change(|data| data.folder_renamed(&volume, &old, &new))?;
-        Ok(())
+        let user = USERS.get(user)?;
+        Ok(match step {
+            0 => user.change(|data| data.folder_moves(&volume, &old, &new))?,
+            1 => user.change(|data| data.forget_folder(&volume, &new))?,
+            2 => user.change(|data| data.folder_moved(&volume, &old, &new))?,
+            _ => return Err(BridgeError::Argument("unknown step")),
+        })
     })
     .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+fn places(env: &mut Env, bytes: &JByteArray) -> Result<Vec<Place>> {
+    wire::read_places(&env.convert_byte_array(bytes)?)
+        .ok_or(BridgeError::Argument("damaged list of places"))
 }

@@ -109,9 +109,10 @@ class FileJobs internal constructor(
         val started = round.get()
         scope.launch(Dispatchers.IO) {
             try {
-                val (scan, changed) = turn.withLock { run(job, target, started) }
+                val finished = turn.withLock { run(job, target, started) }
                 // The next job does not have to wait for this.
-                scans.finish(scan, changed)
+                scans.finish(finished.scan, finished.changed)
+                media.filesMoved(finished.moves)
             } finally {
                 pending.decrementAndGet()
             }
@@ -146,18 +147,30 @@ class FileJobs internal constructor(
 
     fun dismiss(id: Long) = _summaries.update { all -> all.filter { it.id != id } }
 
-    /** Returns what [ScanLog.finish] needs. */
-    private suspend fun run(wanted: FileJob, target: String?, started: Int): Pair<File?, List<String>> {
+    /** What is left to do outside of [turn]. */
+    private class Finished(val scan: File?, val changed: List<String>, val moves: List<FileMove>)
+
+    private suspend fun run(wanted: FileJob, target: String?, started: Int): Finished {
         recover()
         // The jobs before this one may have changed the folder since the user was asked.
         val job = keepChanged(wanted, ::stampOf)
         val isMove = job.action == FileAction.Move
+        // Asked before the job, because a card may be gone afterwards.
+        val volumes = mediaVolumes(context)
+        fun moves(paths: List<Pair<String, String>>) = paths.mapNotNull { (from, to) ->
+            placeOf(from, volumes)?.let { old -> placeOf(to, volumes)?.let { new -> FileMove(from, old, new) } }
+        }
         var scan: File? = null
+        var expected = emptyList<Pair<String, String>>()
         val outcomes = if (started == round.get()) {
             scan = scans.open(
                 removed = if (isMove) job.items.map { it.source } else emptyList(),
                 added = job.items.map { it.target },
             )
+            if (isMove) {
+                expected = job.items.map { it.source to it.target }.filterNot { (_, to) -> File(to).exists() }
+                media.filesMove(moves(expected))
+            }
             execute(job, target, started).also { all ->
                 // What could not be put back on a card may work now, instead of at the next job.
                 if (all.any { it is FileOutcome.Failed }) recover()
@@ -170,10 +183,13 @@ class FileJobs internal constructor(
                 Log.w(TAG, "${job.action} failed: ${it.reason} ${it.message}")
             }
         }
-        if (isMove) media.filesMoved(movedFiles(job, outcomes))
-        val undo = if (target == null) null else undoOf(job, outcomes, mediaVolumes(context).map { it.root })
+        val moved = moves(movedFiles(job, outcomes))
+        val wrong = wrongFavorites(job, outcomes, expected.mapTo(HashSet()) { (_, to) -> to })
+        media.filesForget(wrong.mapNotNull { placeOf(it, volumes) })
+        media.filesMove(moved)
+        val undo = if (target == null) null else undoOf(job, outcomes, volumes.map { it.root })
         _summaries.update { it + summaryOf(ids.incrementAndGet(), job.action, target, outcomes, undo) }
-        return scan to changedPaths(job, outcomes)
+        return Finished(scan, changedPaths(job, outcomes), moved)
     }
 
     private suspend fun execute(job: FileJob, target: String?, started: Int): List<FileOutcome> = coroutineScope {
@@ -246,8 +262,19 @@ private fun summaryOf(id: Long, action: FileAction, target: String?, outcomes: L
 
 /** Old and new path of each file that is no longer where it was. */
 internal fun movedFiles(job: FileJob, outcomes: List<FileOutcome>): List<Pair<String, String>> =
-    job.items.zip(outcomes).mapNotNull { (item, outcome) ->
+    if (job.action != FileAction.Move) emptyList() else job.items.zip(outcomes).mapNotNull { (item, outcome) ->
         (outcome as? FileOutcome.Done)?.let { item.source to it.path }
+    }
+
+/**
+ * Paths that may be marked because of another file: replaced ones, and those in [expected], which were marked before
+ * the job, if the file did not get there.
+ */
+internal fun wrongFavorites(job: FileJob, outcomes: List<FileOutcome>, expected: Set<String>): List<String> =
+    job.items.zip(outcomes).mapNotNull { (item, outcome) ->
+        val isThere = outcome is FileOutcome.Done && outcome.path == item.target
+        val isReplaced = isThere && item.conflict == ConflictChoice.Replace
+        item.target.takeIf { isReplaced || (!isThere && it in expected) }
     }
 
 /** Null unless every file was moved within one volume and nothing was replaced. */

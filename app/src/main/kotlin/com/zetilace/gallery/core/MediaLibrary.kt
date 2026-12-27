@@ -31,8 +31,8 @@ internal class MediaLibrary(cache: File, private val user: UserData? = null) {
 
     fun view(query: LibraryQuery): LibraryView = LibraryView.open(handle, user?.handle ?: 0, query)
 
-    /** Throws if this cannot be saved. */
-    fun setFavorites(user: UserData, volume: String, ids: LongArray, on: Boolean) =
+    /** Throws if this cannot be saved, and otherwise returns whether anything is different now. */
+    fun setFavorites(user: UserData, volume: String, ids: LongArray, on: Boolean): Boolean =
         NativeCore.nativeUserFavorites(user.handle, handle, volume.encodeToByteArray(), ids, on)
 
     fun albums(): AlbumList = readAlbums(NativeCore.nativeAlbums(handle))

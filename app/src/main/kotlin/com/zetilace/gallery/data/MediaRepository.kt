@@ -12,12 +12,14 @@ import androidx.core.content.ContextCompat
 import com.zetilace.gallery.core.AlbumList
 import com.zetilace.gallery.core.FolderMarks
 import com.zetilace.gallery.core.FolderRef
+import com.zetilace.gallery.core.FolderStep
 import com.zetilace.gallery.core.LibraryQuery
 import com.zetilace.gallery.core.LibraryView
 import com.zetilace.gallery.core.MediaLibrary
 import com.zetilace.gallery.core.NativeCore
 import com.zetilace.gallery.core.UserData
 import java.io.File
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +46,9 @@ sealed interface LibraryState {
     data class Ready(val generation: Long, val count: Int, val sync: SyncStatus) : LibraryState
 }
 
+/** A file that was at [source], which is [from] on its volume. */
+internal data class FileMove(val source: String, val from: FolderRef, val to: FolderRef)
+
 /** Owns the media index and keeps it up to date while the app is visible. */
 class MediaRepository(private val context: Context, private val scope: CoroutineScope) {
     private val _access = MutableStateFlow(MediaAccess.None)
@@ -66,6 +71,9 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
 
     /** Set before [library]. Null if it cannot be read, in which case nothing is overwritten either. */
     private var user: UserData? = null
+
+    /** Old places to forget as soon as the index does not list them any more. */
+    private val unsettled = ConcurrentLinkedQueue<(UserData) -> Boolean>()
     private val requests = Channel<Unit>(Channel.CONFLATED)
     private val isFullSyncWanted = AtomicBoolean()
     private var started = false
@@ -134,36 +142,67 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
 
     /** [ids] holds item ids by volume. This and the functions below return false if the change cannot be saved. */
     suspend fun setFavorites(ids: Map<String, LongArray>, on: Boolean): Boolean = mark { library, user ->
-        for ((volume, items) in ids) library.setFavorites(user, volume, items, on)
+        ids.count { (volume, items) -> library.setFavorites(user, volume, items, on) } > 0
     }
 
     suspend fun setPinned(folder: FolderRef, on: Boolean): Boolean = mark { _, user -> user.setPinned(folder, on) }
 
     suspend fun setHidden(folder: FolderRef, on: Boolean): Boolean = mark { _, user -> user.setHidden(folder, on) }
 
-    /** [moves] holds old and new absolute paths. */
-    internal suspend fun filesMoved(moves: List<Pair<String, String>>): Boolean = mark { _, user ->
-        val volumes = mediaVolumes(context)
-        val places = moves.mapNotNull { (from, to) ->
-            placeOf(from, volumes)?.let { old -> placeOf(to, volumes)?.let { old to it } }
+    /** Favorites are also favorites at their new places. Follow up with [filesMoved]. */
+    internal suspend fun filesMove(moves: List<FileMove>): Boolean =
+        moves.isEmpty() || mark { _, user -> user.filesMove(moves.map { it.from to it.to }, isDone = false) }
+
+    internal suspend fun filesForget(files: List<FolderRef>): Boolean =
+        files.isEmpty() || mark { _, user -> user.filesForget(files) }
+
+    /** Call when MediaStore knows about the moves. */
+    internal fun filesMoved(moves: List<FileMove>) {
+        if (moves.isEmpty()) return
+        settleLater { user ->
+            // Files may be back already.
+            val gone = moves.filterNot { File(it.source).exists() }
+            gone.isNotEmpty() && user.filesMove(gone.map { it.from to it.to }, isDone = true)
         }
-        if (places.isNotEmpty()) user.filesMoved(places)
     }
 
-    internal suspend fun folderRenamed(old: FolderRef, new: FolderRef): Boolean =
-        mark { _, user -> user.folderRenamed(old, new) }
+    /** Call before a folder gets another name, or if that failed. Follow up with [folderMoved]. */
+    internal suspend fun folderMove(step: FolderStep, old: FolderRef, new: FolderRef): Boolean =
+        mark { _, user -> user.folderMove(step, old, new) }
 
-    private suspend fun mark(change: (MediaLibrary, UserData) -> Unit): Boolean = withContext(Dispatchers.IO) {
+    /** Call when MediaStore knows about the new name. [path] is the old one. */
+    internal fun folderMoved(path: String, old: FolderRef, new: FolderRef) =
+        settleLater { user -> !File(path).exists() && user.folderMove(FolderStep.Known, old, new) }
+
+    private fun settleLater(change: (UserData) -> Boolean) {
+        unsettled += change
+        requests.trySend(Unit)
+    }
+
+    private fun settle(changes: List<(UserData) -> Boolean>) {
+        val user = user ?: return
+        for (change in changes) {
+            try {
+                if (change(user)) _marks.update { it + 1 }
+            } catch (e: RuntimeException) {
+                Log.e(TAG, "Could not forget old places, trying again later", e)
+                unsettled += change
+            }
+        }
+    }
+
+    /** [change] returns whether anything is different now. */
+    private suspend fun mark(change: (MediaLibrary, UserData) -> Boolean): Boolean = withContext(Dispatchers.IO) {
         val library = library.await()
         val user = user ?: return@withContext false
         try {
-            change(library, user)
+            if (change(library, user)) _marks.update { it + 1 }
             true
         } catch (e: RuntimeException) {
             Log.e(TAG, "Could not save what the user decided", e)
-            false
-        } finally {
+            // A part may have been saved.
             _marks.update { it + 1 }
+            false
         }
     }
 
@@ -202,6 +241,8 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
             val access = currentMediaAccess(context)
             if (access == MediaAccess.None) continue
             _volumes.value = mediaVolumes(context)
+            // Those added from now on may come too late for this sync.
+            val moves = generateSequence { unsettled.poll() }.toList()
             try {
                 if (library.count == 0) {
                     sync.addNewest()
@@ -213,6 +254,7 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
                 Log.e(TAG, "Sync failed", e)
                 status = SyncStatus.Failed
             }
+            if (status == SyncStatus.Done) settle(moves) else unsettled += moves
             if (currentMediaAccess(context) != access) requests.trySend(Unit)
             publish()
             try {

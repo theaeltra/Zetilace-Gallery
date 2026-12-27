@@ -53,6 +53,18 @@ class FileJobsTest {
     }
 
     @Test
+    fun `files that were replaced or got another name do not make their target a favorite`() {
+        val renamed = listOf(FileOutcome.Done("/storage/emulated/0/Pictures/a (1).jpg"), FileOutcome.Done(b.target))
+        val expected = setOf(a.target, b.target)
+        val move = FileJob(FileAction.Move, listOf(a, b))
+        assertEquals(listOf(a.target), wrongFavorites(move, renamed, expected))
+        assertEquals(emptyList<String>(), wrongFavorites(move, renamed, emptySet()))
+        val replacing = FileJob(FileAction.Copy, listOf(a.copy(conflict = ConflictChoice.Replace), b))
+        val done = listOf(FileOutcome.Done(a.target), FileOutcome.Skipped)
+        assertEquals(listOf(a.target), wrongFavorites(replacing, done, emptySet()))
+    }
+
+    @Test
     fun `only the file that the user was asked about is replaced`() {
         val stamp = FileStamp(10, 1000)
         val replacing = a.copy(conflict = ConflictChoice.Replace, replaces = stamp)

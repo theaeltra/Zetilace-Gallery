@@ -7,10 +7,13 @@ import com.zetilace.gallery.core.FailureReason
 import com.zetilace.gallery.core.FileOps
 import com.zetilace.gallery.core.FileOutcome
 import com.zetilace.gallery.core.FolderRef
+import com.zetilace.gallery.core.FolderStep
 import java.io.File
 import java.text.Collator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -112,19 +115,27 @@ class AlbumRepository internal constructor(
         if (!cardAccess.ensure(listOf(volume.root))) return@withContext notAllowed()
         val old = volume.path(folder)
         val files = (filesIn(context, old) + filesOnDisk(old)).distinct()
-        val moved = File(old).resolveSibling(name).path.let { new -> files.map { new + it.substring(old.length) } }
-        val scan = scans.open(removed = files, added = moved)
-        val outcome = FileOps.renameFolder(old, name, cards)
-        if (outcome !is FileOutcome.Done) {
-            scans.discard(scan)
-            return@withContext outcome
-        }
-        val renamed = folderAt(volume.name, volume.root, outcome.path)
-        folders.rename(folder, renamed)
-        media.folderRenamed(folder, renamed)
+        val new = File(old).resolveSibling(name).path
+        val moved = files.map { new + it.substring(old.length) }
+        val renamed = folderAt(volume.name, volume.root, new)
         // Goes on without the screen that asked for it, which only waits long enough to show most folders complete.
-        val update = scope.launch { scans.finish(scan, files + moved) }
-        withTimeoutOrNull(RENAME_WAIT_MS) { update.join() }
+        val (outcome, update) = withContext<Pair<FileOutcome, Job?>>(NonCancellable) {
+            val scan = scans.open(removed = files, added = moved)
+            val isMarked = !File(new).exists() && media.folderMove(FolderStep.Before, folder, renamed)
+            val outcome = FileOps.renameFolder(old, name, cards)
+            if (outcome !is FileOutcome.Done) {
+                scans.discard(scan)
+                if (isMarked) media.folderMove(FolderStep.Failed, folder, renamed)
+                return@withContext outcome to null
+            }
+            if (!isMarked) media.folderMove(FolderStep.Before, folder, renamed)
+            folders.rename(folder, renamed)
+            outcome to scope.launch {
+                scans.finish(scan, files + moved)
+                media.folderMoved(old, folder, renamed)
+            }
+        }
+        if (update != null) withTimeoutOrNull(RENAME_WAIT_MS) { update.join() }
         outcome
     }
 

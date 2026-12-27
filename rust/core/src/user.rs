@@ -1,5 +1,10 @@
 //! What the user decided about media: favorites, pinned albums and hidden albums. Unlike the index,
-//! this cannot be built again, so a file that is not understood is set aside instead of replaced.
+//! this cannot be built again, so there is a second copy, and a damaged file is set aside instead of
+//! replaced.
+//!
+//! Marks follow a moved file or folder in two steps. The new place is marked before anything moves,
+//! and the old place keeps its mark until the index knows about the move. So nothing is lost if the
+//! process ends in between, and what is on screen stays marked.
 //!
 //! Payload: favorites, pinned, hidden. Each is a count u32, then volume and path of every place,
 //! with a u16 length in front.
@@ -91,20 +96,47 @@ impl UserData {
         }
     }
 
-    /// The file at `to` is now the one that was at `from`, whatever was there before.
-    pub fn file_moved(&mut self, from: &Place, to: Place) {
-        if *from == to {
-            return;
-        }
-        if self.favorites.remove(from) {
+    /// Marks the new place of a file as well.
+    pub fn file_moves(&mut self, from: &Place, to: Place) {
+        if self.favorites.contains(from) {
             self.favorites.insert(to);
-        } else {
-            self.favorites.remove(&to);
         }
     }
 
-    /// Follows a folder and everything inside of it.
-    pub fn folder_renamed(&mut self, volume: &str, old: &str, new: &str) {
+    /// Leaves the mark only at the new place of a file.
+    pub fn file_moved(&mut self, from: &Place, to: Place) {
+        if self.favorites.remove(from) {
+            self.favorites.insert(to);
+        }
+    }
+
+    /// Marks the new places of a folder and of everything inside of it as well. There must not be a
+    /// folder at `new` yet.
+    pub fn folder_moves(&mut self, volume: &str, old: &str, new: &str) {
+        self.forget_folder(volume, new);
+        let follow = |place: &Place| place.after_rename(volume, old, new);
+        let favorites: Vec<_> = self.favorites.iter().filter_map(follow).collect();
+        self.favorites.extend(favorites);
+        let hidden: Vec<_> = self.hidden.iter().filter_map(follow).collect();
+        self.hidden.extend(hidden);
+        self.pinned = self
+            .pinned
+            .iter()
+            .flat_map(|place| [Some(place.clone()), follow(place)])
+            .flatten()
+            .collect();
+    }
+
+    /// Removes all marks of a folder that does not exist.
+    pub fn forget_folder(&mut self, volume: &str, folder: &str) {
+        let stays = |place: &Place| place.after_rename(volume, folder, "").is_none();
+        self.favorites.retain(stays);
+        self.hidden.retain(stays);
+        self.pinned.retain(stays);
+    }
+
+    /// Leaves the marks only at the new places of a folder and of everything inside of it.
+    pub fn folder_moved(&mut self, volume: &str, old: &str, new: &str) {
         let follow = |place: &Place| {
             place
                 .after_rename(volume, old, new)
@@ -199,15 +231,15 @@ pub struct UserStore {
 }
 
 impl UserStore {
-    /// Fails only if the file cannot be read right now. Starting empty would then lose its content
-    /// with the next change.
+    /// Fails if the file cannot be read right now or comes from a newer version of the app. Starting
+    /// empty would then lose its content with the next change.
     pub fn open(path: PathBuf) -> Result<Self> {
         let data = match read(&path) {
-            Err(IndexError::Corrupt(_) | IndexError::UnsupportedVersion(_)) => {
+            Err(IndexError::Corrupt(_)) => {
                 set_aside(&path)?;
-                UserData::default()
+                from_backup(&path)
             }
-            data => data?,
+            data => data?.unwrap_or_else(|| from_backup(&path)),
         };
         Ok(Self {
             path,
@@ -227,19 +259,32 @@ impl UserStore {
         if data == **current {
             return Ok(false);
         }
-        FORMAT.save(&self.path, &data.encode()?)?;
+        let payload = data.encode()?;
+        FORMAT.save(&self.path, &payload)?;
+        // Only needed if the file is damaged later, so the change counts without it.
+        let _ = FORMAT.save(&backup(&self.path), &payload);
         *current = Arc::new(data);
         Ok(true)
     }
 }
 
-fn read(path: &Path) -> Result<UserData> {
-    match Format::read(path)? {
-        Some(file) => {
-            UserData::decode(FORMAT.payload(&file)?).ok_or(IndexError::Corrupt("user data"))
-        }
-        None => Ok(UserData::default()),
-    }
+/// `None` if there is no file.
+fn read(path: &Path) -> Result<Option<UserData>> {
+    let Some(file) = Format::read(path)? else {
+        return Ok(None);
+    };
+    UserData::decode(FORMAT.payload(&file)?)
+        .ok_or(IndexError::Corrupt("user data"))
+        .map(Some)
+}
+
+/// Not `with_extension("tmp")`, which is where [`Format::save`] writes.
+fn backup(path: &Path) -> PathBuf {
+    path.with_extension("backup")
+}
+
+fn from_backup(path: &Path) -> UserData {
+    read(&backup(path)).ok().flatten().unwrap_or_default()
 }
 
 fn set_aside(path: &Path) -> Result<()> {
@@ -312,18 +357,13 @@ mod tests {
     }
 
     #[test]
-    fn files_that_are_not_understood_are_set_aside() {
+    fn damaged_files_are_set_aside() {
         let dir = temp("damaged");
         let file = dir.join("user.zgu");
-        let newer = Format {
-            version: 2,
-            ..FORMAT
-        };
         let mut longer = UserData::default().encode().unwrap();
         longer.push(0);
         let damaged = [
             b"nonsense".to_vec(),
-            newer.file(&[]),
             FORMAT.file(&longer),
             FORMAT.file(&[255; 4]),
         ];
@@ -337,6 +377,39 @@ mod tests {
             let kept = file.with_extension(format!("damaged-{}", at + 1));
             assert_eq!(fs::read(kept).unwrap(), *content);
         }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_backup_replaces_a_damaged_or_missing_file() {
+        let dir = temp("backup");
+        let file = dir.join("user.zgu");
+        let store = UserStore::open(file.clone()).unwrap();
+        store
+            .change(|data| data.set_pinned(place("x"), true))
+            .unwrap();
+        let mut content = fs::read(&file).unwrap();
+        *content.last_mut().unwrap() ^= 1;
+        fs::write(&file, content).unwrap();
+        for _ in 0..2 {
+            let again = UserStore::open(file.clone()).unwrap();
+            assert_eq!(*again.current(), *store.current());
+            assert!(!file.exists());
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn files_of_a_newer_version_are_left_alone() {
+        let dir = temp("newer");
+        let file = dir.join("user.zgu");
+        let newer = Format {
+            version: 2,
+            ..FORMAT
+        };
+        fs::write(&file, newer.file(&[])).unwrap();
+        assert!(UserStore::open(file.clone()).is_err());
+        assert_eq!(fs::read(&file).unwrap(), newer.file(&[]));
         fs::remove_dir_all(dir).unwrap();
     }
 
@@ -366,18 +439,23 @@ mod tests {
     #[test]
     fn favorites_follow_moved_files() {
         let mut data = UserData::default();
-        data.set_favorites([place("x/a.jpg"), place("y/b.jpg")], true);
-        data.file_moved(&place("x/a.jpg"), Place::new("card", "a.jpg"));
-        assert!(data.favorites.contains(&Place::new("card", "a.jpg")));
-        assert!(!data.favorites.contains(&place("x/a.jpg")));
+        let (old, new) = (place("x/a.jpg"), Place::new("card", "a.jpg"));
+        data.set_favorites([old.clone()], true);
+        for (from, to) in [(&old, &new), (&place("x/b.jpg"), &place("y/b.jpg"))] {
+            data.file_moves(from, to.clone());
+            data.file_moves(from, to.clone());
+        }
+        assert_eq!(favorites(&data), ["x/a.jpg", "a.jpg"]);
 
-        // Replaced by a file that is no favorite.
+        // Marked by the user in the meantime.
+        data.set_favorites([place("y/b.jpg")], true);
         data.file_moved(&place("x/b.jpg"), place("y/b.jpg"));
-        assert_eq!(favorites(&data), ["a.jpg"]);
-
-        let same = Place::new("card", "a.jpg");
-        data.file_moved(&same, same.clone());
-        assert_eq!(favorites(&data), ["a.jpg"]);
+        for _ in 0..2 {
+            data.file_moved(&old, new.clone());
+            assert_eq!(favorites(&data), ["y/b.jpg", "a.jpg"]);
+        }
+        data.file_moved(&new, new.clone());
+        assert_eq!(favorites(&data), ["y/b.jpg", "a.jpg"]);
     }
 
     #[test]
@@ -397,7 +475,29 @@ mod tests {
             data.set_pinned(place(folder), true);
             data.set_hidden(place(folder), true);
         }
-        data.folder_renamed("a", "x", "new");
+        let before = data.clone();
+        data.folder_moves("a", "x", "new");
+        assert_eq!(
+            favorites(&data),
+            [
+                "new/a.jpg",
+                "new/in/b.jpg",
+                "x/a.jpg",
+                "x/in/b.jpg",
+                "xy/c.jpg",
+                "x/a.jpg"
+            ]
+        );
+        let pinned: Vec<_> = data.pinned().iter().map(|place| &*place.path).collect();
+        assert_eq!(pinned, ["x", "new", "x/in", "new/in", "xy"]);
+        assert_eq!(data.hidden().len(), 5);
+
+        let mut failed = data.clone();
+        failed.forget_folder("a", "new");
+        assert_eq!(failed.favorites, before.favorites);
+        assert_eq!(failed.pinned(), [place("x"), place("x/in"), place("xy")]);
+
+        data.folder_moved("a", "x", "new");
         assert_eq!(
             favorites(&data),
             ["new/a.jpg", "new/in/b.jpg", "xy/c.jpg", "x/a.jpg"]

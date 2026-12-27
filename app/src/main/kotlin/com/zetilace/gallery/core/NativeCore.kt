@@ -27,11 +27,24 @@ internal object NativeCore {
         volume: ByteArray,
         ids: LongArray,
         on: Boolean,
-    )
-    @JvmStatic external fun nativeUserFolder(user: Long, mark: Int, volume: ByteArray, folder: ByteArray, on: Boolean)
+    ): Boolean
+    @JvmStatic external fun nativeUserFolder(
+        user: Long,
+        mark: Int,
+        volume: ByteArray,
+        folder: ByteArray,
+        on: Boolean,
+    ): Boolean
     @JvmStatic external fun nativeUserFolders(user: Long): ByteArray
-    @JvmStatic external fun nativeUserMoved(user: Long, moves: ByteArray)
-    @JvmStatic external fun nativeUserFolderRenamed(user: Long, volume: ByteArray, old: ByteArray, new: ByteArray)
+    @JvmStatic external fun nativeUserFilesMove(user: Long, moves: ByteArray, isDone: Boolean): Boolean
+    @JvmStatic external fun nativeUserFilesForget(user: Long, files: ByteArray): Boolean
+    @JvmStatic external fun nativeUserFolderMove(
+        user: Long,
+        step: Int,
+        volume: ByteArray,
+        old: ByteArray,
+        new: ByteArray,
+    ): Boolean
 
     @JvmStatic external fun nativeSyncBegin(): Long
     @JvmStatic external fun nativeSyncVolume(sync: Long, name: ByteArray, root: ByteArray): Int

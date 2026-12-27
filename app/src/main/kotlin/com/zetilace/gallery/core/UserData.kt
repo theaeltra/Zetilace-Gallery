@@ -12,32 +12,50 @@ data class FolderMarks(val pinned: List<FolderRef>, val hidden: Set<FolderRef>) 
     }
 }
 
+/** When a folder gets another name. Order matches `nativeUserFolderMove`. */
+internal enum class FolderStep {
+    /** Marks both places, so that nothing is lost if the process dies. */
+    Before,
+    Failed,
+
+    /** The index knows the new name, so the old one can be forgotten. */
+    Known,
+}
+
 /**
  * Favorites, pinned and hidden folders. Unlike the index, they cannot be made again, so every function throws if a
- * change cannot be saved. Lives as long as the process. Blocking, so keep it off the main thread.
+ * change cannot be saved, and otherwise returns whether anything is different now. Lives as long as the process.
+ * Blocking, so keep it off the main thread.
  */
 internal class UserData(file: File) {
     val handle: Long = NativeCore.nativeUserOpen(file.path.encodeToByteArray())
 
     fun folders(): FolderMarks = readFolderMarks(NativeCore.nativeUserFolders(handle))
 
-    fun setPinned(folder: FolderRef, on: Boolean) = mark(PINNED, folder, on)
+    fun setPinned(folder: FolderRef, on: Boolean): Boolean = mark(PINNED, folder, on)
 
-    fun setHidden(folder: FolderRef, on: Boolean) = mark(HIDDEN, folder, on)
+    fun setHidden(folder: FolderRef, on: Boolean): Boolean = mark(HIDDEN, folder, on)
 
-    /** Old and new place of files that were moved. They stay favorites. */
-    fun filesMoved(moves: List<Pair<FolderRef, FolderRef>>) =
-        NativeCore.nativeUserMoved(handle, writePlaces(moves.flatMap { (from, to) -> listOf(from, to) }))
+    /** Old and new place of files, which stay favorites. The old places are only forgotten if [isDone]. */
+    fun filesMove(moves: List<Pair<FolderRef, FolderRef>>, isDone: Boolean): Boolean = NativeCore.nativeUserFilesMove(
+        handle,
+        writePlaces(moves.flatMap { (from, to) -> listOf(from, to) }),
+        isDone,
+    )
+
+    /** What is at these places from now on is no favorite. */
+    fun filesForget(files: List<FolderRef>): Boolean = NativeCore.nativeUserFilesForget(handle, writePlaces(files))
 
     /** Includes everything inside of the folder. */
-    fun folderRenamed(old: FolderRef, new: FolderRef) = NativeCore.nativeUserFolderRenamed(
+    fun folderMove(step: FolderStep, old: FolderRef, new: FolderRef): Boolean = NativeCore.nativeUserFolderMove(
         handle,
+        step.ordinal,
         old.volume.encodeToByteArray(),
         old.path.encodeToByteArray(),
         new.path.encodeToByteArray(),
     )
 
-    private fun mark(mark: Int, folder: FolderRef, on: Boolean) = NativeCore.nativeUserFolder(
+    private fun mark(mark: Int, folder: FolderRef, on: Boolean): Boolean = NativeCore.nativeUserFolder(
         handle,
         mark,
         folder.volume.encodeToByteArray(),
