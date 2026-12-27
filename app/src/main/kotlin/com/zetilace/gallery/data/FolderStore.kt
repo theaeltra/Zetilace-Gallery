@@ -47,7 +47,8 @@ class FolderStore(context: Context) {
     @Synchronized
     private fun change(key: String, transform: (List<FolderRef>) -> List<FolderRef>) {
         val values = transform(read(key)).map { "${it.volume}/${it.path}" }
-        preferences.edit { putString(key, JSONArray(values).toString()) }
+        // Written at once: a folder that is renamed on the storage but not here would disappear once it is empty.
+        preferences.edit(commit = true) { putString(key, JSONArray(values).toString()) }
         _changes.update { it + 1 }
     }
 
