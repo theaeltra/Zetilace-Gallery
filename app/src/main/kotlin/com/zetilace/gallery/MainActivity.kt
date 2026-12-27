@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -46,7 +47,7 @@ private fun StartScreen(core: Result<String>?) {
             .background(ZetilaceTheme.colors.background)
             .safeDrawingPadding()
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp, Arrangement.Bottom),
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
     ) {
         Text(
             text = stringResource(R.string.app_name),
