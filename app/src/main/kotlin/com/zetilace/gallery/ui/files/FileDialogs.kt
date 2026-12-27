@@ -244,7 +244,7 @@ internal fun FolderDialog(
 }
 
 @Composable
-private fun DialogButton(
+internal fun DialogButton(
     @StringRes text: Int,
     isEnabled: Boolean = true,
     color: Color = ZetilaceTheme.colors.accent,

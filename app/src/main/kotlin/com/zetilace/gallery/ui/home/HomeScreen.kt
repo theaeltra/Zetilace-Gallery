@@ -70,6 +70,7 @@ import com.zetilace.gallery.ui.albums.AlbumsViewModel
 import com.zetilace.gallery.ui.components.BarButton
 import com.zetilace.gallery.ui.components.MessagePane
 import com.zetilace.gallery.ui.components.stableInsets
+import com.zetilace.gallery.ui.files.CardDialog
 import com.zetilace.gallery.ui.files.ConflictDialog
 import com.zetilace.gallery.ui.files.DestinationSheet
 import com.zetilace.gallery.ui.files.FilesStep
@@ -317,6 +318,7 @@ fun HomeScreen(library: LibraryViewModel, albums: AlbumsViewModel, files: FilesV
     }
     // Last, because it can be opened from the sheet.
     albums.edit?.let { FolderDialog(it, albums::create, albums::rename, albums::dismissEdit) }
+    CardDialog(files.cardAccess)
 }
 
 /** Calls [onStarted] whenever [started] goes up, and asks once whether progress may be shown as a notification. */

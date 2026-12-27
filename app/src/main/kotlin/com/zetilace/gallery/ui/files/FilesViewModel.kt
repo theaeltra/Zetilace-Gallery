@@ -14,6 +14,7 @@ import com.zetilace.gallery.core.FileJob
 import com.zetilace.gallery.core.JobCheck
 import com.zetilace.gallery.data.AlbumEntry
 import com.zetilace.gallery.data.AlbumRepository
+import com.zetilace.gallery.data.CardAccess
 import com.zetilace.gallery.data.FileJobs
 import com.zetilace.gallery.data.JobSummary
 import com.zetilace.gallery.data.MediaRepository
@@ -56,6 +57,7 @@ class FilesViewModel(
     private val media: MediaRepository,
     private val jobs: FileJobs,
     private val albums: AlbumRepository,
+    val cardAccess: CardAccess,
 ) : ViewModel() {
     val running = jobs.running
     val summaries = jobs.summaries
@@ -89,6 +91,11 @@ class FilesViewModel(
                 } else {
                     FilesStep.AlreadyThere(target.name)
                 }
+                return@launch
+            }
+            val changed = items.map { it.source }.takeIf { pick.action == FileAction.Move }.orEmpty() + target.path
+            if (!cardAccess.ensure(changed)) {
+                step = pick
                 return@launch
             }
             val job = FileJob(pick.action, items)

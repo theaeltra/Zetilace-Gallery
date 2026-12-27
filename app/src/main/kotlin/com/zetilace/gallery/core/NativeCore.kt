@@ -58,10 +58,31 @@ internal object NativeCore {
     @JvmStatic external fun nativeProgressClose(progress: Long)
 
     @JvmStatic external fun nativeJobCheck(job: ByteArray): LongArray
-    @JvmStatic external fun nativeJobRun(progress: Long, job: ByteArray, journal: ByteArray): ByteArray
-    @JvmStatic external fun nativeRecover(journal: ByteArray, roots: ByteArray): ByteArray
-    @JvmStatic external fun nativeFolderCreate(parent: ByteArray, name: ByteArray): ByteArray
-    @JvmStatic external fun nativeFolderRename(folder: ByteArray, name: ByteArray): ByteArray
+    @JvmStatic external fun nativeJobRun(
+        progress: Long,
+        job: ByteArray,
+        journal: ByteArray,
+        files: CardFiles?,
+        cards: ByteArray,
+    ): ByteArray
+    @JvmStatic external fun nativeRecover(
+        journal: ByteArray,
+        roots: ByteArray,
+        files: CardFiles?,
+        cards: ByteArray,
+    ): ByteArray
+    @JvmStatic external fun nativeFolderCreate(
+        parent: ByteArray,
+        name: ByteArray,
+        files: CardFiles?,
+        cards: ByteArray,
+    ): ByteArray
+    @JvmStatic external fun nativeFolderRename(
+        folder: ByteArray,
+        name: ByteArray,
+        files: CardFiles?,
+        cards: ByteArray,
+    ): ByteArray
     @JvmStatic external fun nativeIsFolderName(name: ByteArray): Boolean
     @JvmStatic external fun nativeFreeSpace(folder: ByteArray): Long
 }

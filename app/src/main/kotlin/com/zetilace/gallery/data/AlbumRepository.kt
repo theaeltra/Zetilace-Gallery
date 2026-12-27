@@ -2,6 +2,7 @@ package com.zetilace.gallery.data
 
 import android.content.Context
 import androidx.compose.runtime.Immutable
+import com.zetilace.gallery.core.CardFiles
 import com.zetilace.gallery.core.FailureReason
 import com.zetilace.gallery.core.FileOps
 import com.zetilace.gallery.core.FileOutcome
@@ -34,12 +35,14 @@ data class AlbumsContent(val storages: List<Storage>, val recent: List<AlbumEntr
     val albums: Sequence<AlbumEntry> get() = storages.asSequence().flatMap { it.albums }
 }
 
-class AlbumRepository(
+class AlbumRepository internal constructor(
     private val context: Context,
     private val scope: CoroutineScope,
     private val media: MediaRepository,
     private val folders: FolderStore,
     private val scans: ScanLog,
+    private val cards: CardFiles,
+    private val cardAccess: CardAccess,
 ) {
     /** Changes when folders were created, renamed or used. */
     val changes: StateFlow<Int> = folders.changes
@@ -77,9 +80,10 @@ class AlbumRepository(
 
     /** Creates a folder in Pictures. */
     suspend fun create(storage: Storage, name: String): FileOutcome = withContext(Dispatchers.IO) {
+        if (!cardAccess.ensure(listOf(storage.root))) return@withContext notAllowed()
         val parent = File(storage.root, PICTURES)
-        if (!parent.isDirectory) FileOps.createFolder(storage.root, PICTURES)
-        val outcome = FileOps.createFolder(parent.path, name)
+        if (!parent.isDirectory) FileOps.createFolder(storage.root, PICTURES, cards)
+        val outcome = FileOps.createFolder(parent.path, name, cards)
         if (outcome is FileOutcome.Done) folders.addCreated(folderAt(storage.volume, storage.root, outcome.path))
         outcome
     }
@@ -87,11 +91,12 @@ class AlbumRepository(
     suspend fun rename(folder: FolderRef, name: String): FileOutcome = withContext(Dispatchers.IO) {
         val volume = mediaVolumes(context).find { it.name == folder.volume }
             ?: return@withContext FileOutcome.Failed(FailureReason.StorageGone, "")
+        if (!cardAccess.ensure(listOf(volume.root))) return@withContext notAllowed()
         val old = volume.path(folder)
         val files = (filesIn(context, old) + filesOnDisk(old)).distinct()
         val moved = File(old).resolveSibling(name).path.let { new -> files.map { new + it.substring(old.length) } }
         val scan = scans.open(removed = files, added = moved)
-        val outcome = FileOps.renameFolder(old, name)
+        val outcome = FileOps.renameFolder(old, name, cards)
         if (outcome !is FileOutcome.Done) {
             scans.discard(scan)
             return@withContext outcome
@@ -105,6 +110,8 @@ class AlbumRepository(
 
     /** Remembers [folder] as a target. */
     suspend fun use(folder: FolderRef) = withContext(Dispatchers.IO) { folders.use(folder) }
+
+    private fun notAllowed() = FileOutcome.Failed(FailureReason.NotWritable, "")
 
     private companion object {
         const val RENAME_WAIT_MS = 5_000L

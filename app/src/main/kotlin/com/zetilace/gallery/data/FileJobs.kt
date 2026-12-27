@@ -2,6 +2,7 @@ package com.zetilace.gallery.data
 
 import android.content.Context
 import android.util.Log
+import com.zetilace.gallery.core.CardFiles
 import com.zetilace.gallery.core.ConflictChoice
 import com.zetilace.gallery.core.FailureReason
 import com.zetilace.gallery.core.FileAction
@@ -57,11 +58,12 @@ data class JobSummary(
 )
 
 /** Runs copies and moves one after another, for as long as the process lives. */
-class FileJobs(
+class FileJobs internal constructor(
     private val context: Context,
     private val scope: CoroutineScope,
     private val media: MediaRepository,
     private val scans: ScanLog,
+    private val cards: CardFiles,
 ) {
     private val _running = MutableStateFlow<RunningJob?>(null)
     val running: StateFlow<RunningJob?> = _running.asStateFlow()
@@ -184,7 +186,7 @@ class FileJobs(
             }
         }
         try {
-            FileOps.run(job, current, journal)
+            FileOps.run(job, current, journal, cards)
         } catch (e: RuntimeException) {
             // Only thrown if the journal cannot be written, which is before any file is touched.
             Log.e(TAG, "Could not start", e)
@@ -200,7 +202,7 @@ class FileJobs(
     /** Holds [turn]. Repeated before every job, because what is left on a removed card has to wait for its return. */
     private fun recover() {
         val restored = try {
-            FileOps.recover(journal, mediaVolumes(context).map { it.root })
+            FileOps.recover(journal, mediaVolumes(context).map { it.root }, cards)
         } catch (e: RuntimeException) {
             Log.w(TAG, "Could not clean up after an interrupted job", e)
             emptyList()

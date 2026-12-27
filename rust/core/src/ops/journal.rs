@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::SystemTime;
 
+use super::Documents;
 use super::disk::{look, sync_folder};
+use super::documents::remove_file;
 use super::name::{folded, numbered};
 use crate::bytes::Reader;
 use crate::checksum::checksum;
@@ -20,6 +22,7 @@ const FOLDER: u8 = 0;
 const RESERVED: u8 = 1;
 const RELEASED: u8 = 2;
 const ORIGINAL: u8 = 3;
+const REPLACED: u8 = 4;
 /// FAT stores dates in steps of two seconds, which shows after the volume is mounted again.
 const DATE_STEP: i64 = 2;
 
@@ -60,6 +63,15 @@ impl Original {
             && found.len() == self.len
             && found.mtime().abs_diff(self.modified_s) <= DATE_STEP as u64
     }
+}
+
+/// A file that waits under another name until `from`, the new one, has taken its place.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Replaced {
+    from: PathBuf,
+    target: PathBuf,
+    /// Size of the new file.
+    len: u64,
 }
 
 /// Lists what a sudden stop could leave behind: unfinished copies in the target folders, and empty
@@ -120,6 +132,26 @@ impl Journal {
 
     pub fn part(&self, folder: &Path, item: usize) -> PathBuf {
         folder.join(format!("{}{item}.part", part_prefix(&self.job)))
+    }
+
+    /// Must be called before the file at `target` makes room for `from`. Returns the name it has to
+    /// get in the meantime.
+    pub fn replace(
+        &mut self,
+        item: usize,
+        from: &Path,
+        target: &Path,
+        len: u64,
+    ) -> io::Result<PathBuf> {
+        let replaced = Replaced {
+            from: from.to_owned(),
+            target: target.to_owned(),
+            len,
+        };
+        let mut record = Vec::new();
+        put_replaced(&mut record, item, &replaced);
+        self.write(&record)?;
+        Ok(old_name(&self.job, item, target))
     }
 
     /// Must be called before the copy of a file that will be deleted.
@@ -186,6 +218,10 @@ fn part_prefix(job: &str) -> String {
     format!(".zg-{job}-")
 }
 
+fn old_name(job: &str, item: usize, target: &Path) -> PathBuf {
+    target.with_file_name(format!("{}{item}.old", part_prefix(job)))
+}
+
 fn put_path(out: &mut Vec<u8>, kind: u8, path: &Path) {
     put(out, kind, &[path.as_os_str().as_bytes()]);
 }
@@ -203,6 +239,18 @@ fn put_original(out: &mut Vec<u8>, item: usize, original: &Original) {
     put(out, ORIGINAL, &fields);
 }
 
+fn put_replaced(out: &mut Vec<u8>, item: usize, replaced: &Replaced) {
+    let from = replaced.from.as_os_str().as_bytes();
+    let fields = [
+        &(item as u64).to_le_bytes()[..],
+        &replaced.len.to_le_bytes(),
+        &(from.len() as u32).to_le_bytes(),
+        from,
+        replaced.target.as_os_str().as_bytes(),
+    ];
+    put(out, REPLACED, &fields);
+}
+
 fn put(out: &mut Vec<u8>, kind: u8, fields: &[&[u8]]) {
     let mut record = vec![kind];
     record.extend(fields.iter().copied().flatten());
@@ -216,6 +264,7 @@ struct Records {
     folders: HashSet<PathBuf>,
     reserved: HashSet<PathBuf>,
     originals: HashMap<usize, Original>,
+    replaced: HashMap<usize, Replaced>,
 }
 
 /// Stops at the first incomplete record. It was never acted upon.
@@ -237,6 +286,10 @@ fn read(data: &[u8]) -> Records {
             ORIGINAL => {
                 let (item, original) = read_original(fields)?;
                 records.originals.insert(item, original).is_none()
+            }
+            REPLACED => {
+                let (item, replaced) = read_replaced(fields)?;
+                records.replaced.insert(item, replaced).is_none()
             }
             _ => return None,
         };
@@ -262,6 +315,20 @@ fn read_original(fields: &[u8]) -> Option<(usize, Original)> {
     Some((item, original))
 }
 
+fn read_replaced(fields: &[u8]) -> Option<(usize, Replaced)> {
+    let mut reader = Reader::new(fields);
+    let item = usize::try_from(reader.u64()?).ok()?;
+    let len = reader.u64()?;
+    let from = reader.u32()? as usize;
+    let (from, target) = fields.get(20..)?.split_at_checked(from)?;
+    let replaced = Replaced {
+        from: path_of(from),
+        target: path_of(target),
+        len,
+    };
+    Some((item, replaced))
+}
+
 fn path_of(bytes: &[u8]) -> PathBuf {
     PathBuf::from(OsStr::from_bytes(bytes))
 }
@@ -270,13 +337,14 @@ fn path_of(bytes: &[u8]) -> PathBuf {
 pub struct Recovery {
     /// Jobs that have to be tried again because their volume is not mounted or refuses changes.
     pub waiting: usize,
-    /// Copies that were the last ones left of their file. They have a visible name again.
+    /// Files that were left under a hidden name only: the last copy of a moved file, or a file that
+    /// should have been replaced. They have a visible name again.
     pub restored: Vec<PathBuf>,
 }
 
 /// Cleans up after jobs that were stopped by a crash or a power loss. Finished files are never
 /// touched, even if both the original and its copy exist. `roots` are the mounted volumes.
-pub fn recover(dir: &Path, roots: &[PathBuf]) -> io::Result<Recovery> {
+pub fn recover(dir: &Path, roots: &[PathBuf], documents: &dyn Documents) -> io::Result<Recovery> {
     let _busy = lock();
     let mut recovery = Recovery::default();
     let entries = match fs::read_dir(dir) {
@@ -290,7 +358,10 @@ pub fn recover(dir: &Path, roots: &[PathBuf]) -> io::Result<Recovery> {
             continue;
         };
         let is_clean = match (path.file_name().and_then(OsStr::to_str), fs::read(&path)) {
-            (Some(job), Ok(data)) => recover_job(job, &read(&data), roots, &mut recovery.restored),
+            (Some(job), Ok(data)) => {
+                let records = read(&data);
+                recover_job(job, &records, roots, documents, &mut recovery.restored)
+            }
             _ => false,
         };
         if !is_clean || fs::remove_file(&path).is_err() {
@@ -305,6 +376,7 @@ fn recover_job(
     job: &str,
     records: &Records,
     roots: &[PathBuf],
+    documents: &dyn Documents,
     restored: &mut Vec<PathBuf>,
 ) -> bool {
     let is_mounted = |path: &Path| roots.iter().any(|root| path.starts_with(root));
@@ -312,6 +384,15 @@ fn recover_job(
         error.kind() == io::ErrorKind::NotFound && is_mounted(path)
     };
     let mut is_clean = true;
+    // Comes first, because it depends on which unfinished copies still exist.
+    for (item, replaced) in &records.replaced {
+        let old = old_name(job, *item, &replaced.target);
+        match settle(&old, replaced, documents) {
+            Ok(Some(path)) => restored.push(path),
+            Ok(None) => is_clean &= is_mounted(&old),
+            Err(_) => return false,
+        }
+    }
     for path in &records.reserved {
         is_clean &= match look(path) {
             Ok(Some(found)) if found.is_file() && found.len() == 0 => fs::remove_file(path).is_ok(),
@@ -331,17 +412,40 @@ fn recover_job(
         for (item, part) in parts {
             let result = match item.and_then(|item| records.originals.get(&item)) {
                 Some(original) => match is_last_copy(&part, original, is_mounted) {
-                    Ok(true) => restore(&part, &original.target).map(|path| restored.push(path)),
-                    Ok(false) => fs::remove_file(&part),
+                    Ok(true) => {
+                        restore(&part, &original.target, documents).map(|path| restored.push(path))
+                    }
+                    Ok(false) => remove_file(documents, &part),
                     Err(error) => Err(error),
                 },
                 // The original was never going to be deleted.
-                None => fs::remove_file(&part),
+                None => remove_file(documents, &part),
             };
             is_clean &= result.is_ok();
         }
     }
     is_clean
+}
+
+/// Deletes the old file if the new one is in its place, otherwise brings it back and returns its
+/// path.
+fn settle(
+    old: &Path,
+    replaced: &Replaced,
+    documents: &dyn Documents,
+) -> io::Result<Option<PathBuf>> {
+    if look(old)?.is_none() {
+        return Ok(None);
+    }
+    let is_replaced = look(&replaced.from)?.is_none()
+        && look(&replaced.target)?
+            .is_some_and(|found| found.is_file() && found.len() == replaced.len);
+    if is_replaced {
+        sync_folder(old.parent().unwrap_or(old))?;
+        remove_file(documents, old)?;
+        return Ok(None);
+    }
+    restore(old, &replaced.target, documents).map(Some)
 }
 
 /// Fails if the volume of the original is not there to tell.
@@ -361,23 +465,22 @@ fn is_last_copy(
     }
 }
 
-/// Gives a copy its wanted name, or a numbered one. An empty file holds the name first.
-fn restore(part: &Path, target: &Path) -> io::Result<PathBuf> {
+/// Gives a file its wanted name, or a numbered one.
+fn restore(part: &Path, target: &Path, documents: &dyn Documents) -> io::Result<PathBuf> {
     for number in 0..10_000 {
         let to = match number {
             0 => target.to_owned(),
             number => numbered(target, number),
         };
-        match OpenOptions::new().write(true).create_new(true).open(&to) {
-            Ok(_) => {}
+        let renamed = if documents.covers(part) {
+            documents.rename(part, &to)
+        } else {
+            rename_held(part, &to)
+        };
+        match renamed {
+            Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(error),
-        }
-        if let Err(error) = fs::rename(part, &to) {
-            if matches!(look(&to), Ok(Some(found)) if found.len() == 0) {
-                let _ = fs::remove_file(&to);
-            }
-            return Err(error);
         }
         if let Some(folder) = to.parent() {
             sync_folder(folder)?;
@@ -385,6 +488,16 @@ fn restore(part: &Path, target: &Path) -> io::Result<PathBuf> {
         return Ok(to);
     }
     Err(io::Error::other("no free name"))
+}
+
+/// An empty file holds the name first, so that nothing is overwritten.
+fn rename_held(from: &Path, to: &Path) -> io::Result<()> {
+    OpenOptions::new().write(true).create_new(true).open(to)?;
+    fs::rename(from, to).inspect_err(|_| {
+        if matches!(look(to), Ok(Some(found)) if found.len() == 0) {
+            let _ = fs::remove_file(to);
+        }
+    })
 }
 
 /// Unfinished copies of a job with their item number.
@@ -423,6 +536,9 @@ mod tests {
         .unwrap();
         journal.release(Path::new("/b/a.jpg")).unwrap();
         journal.keep(4, original.clone()).unwrap();
+        let target = Path::new("/b/é.jpg");
+        let old = journal.replace(5, source, target, 7).unwrap();
+        assert_eq!(old, old_name(&journal.job, 5, target));
 
         let data = fs::read(&journal.path).unwrap();
         let records = read(&data);
@@ -430,8 +546,14 @@ mod tests {
         assert_eq!(records.reserved, HashSet::from(["/b/c.jpg".into()]));
         let expected = HashMap::from([(3, original.clone()), (4, original)]);
         assert_eq!(records.originals, expected);
+        let replaced = Replaced {
+            from: source.to_owned(),
+            target: target.to_owned(),
+            len: 7,
+        };
+        assert_eq!(records.replaced, HashMap::from([(5, replaced)]));
         for len in 0..data.len() {
-            assert!(read(&data[..len]).originals.len() < 2);
+            assert!(read(&data[..len]).replaced.is_empty());
         }
         fs::remove_dir_all(&dir).unwrap();
     }

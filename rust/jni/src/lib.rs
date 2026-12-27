@@ -1,5 +1,6 @@
 //! Thin bridge between `NativeCore.kt` and `zg-core`. It converts and checks arguments only.
 
+mod documents;
 mod files;
 mod registry;
 

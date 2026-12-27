@@ -52,6 +52,12 @@ internal fun volumeLabel(context: Context, root: String): String {
     return volume?.getDescription(context) ?: File(root).name
 }
 
+/** Mounted memory cards that apps cannot change by path. */
+internal fun cardRoots(context: Context): List<String> {
+    if (Build.VERSION.SDK_INT >= 30) return emptyList()
+    return legacyVolumes(context).filter { it.name != PRIMARY }.map { it.root }
+}
+
 private fun legacyVolumes(context: Context): List<MediaVolume> {
     @Suppress("DEPRECATION")
     val primary = Environment.getExternalStorageDirectory().path

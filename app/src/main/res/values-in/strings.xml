@@ -95,6 +95,9 @@
     <string name="files_no_space">Ruang di %1$s tidak cukup. Butuh %2$s lagi.</string>
     <string name="files_nothing_changed">Tidak ada yang diubah.</string>
     <string name="ok">Oke</string>
+    <string name="card_title">Izinkan perubahan di %1$s</string>
+    <string name="card_text">Versi Android ini perlu izinmu sebelum aplikasi bisa mengubah file di kartu memori. Di layar berikutnya, pilih %1$s itu sendiri, bukan folder di dalamnya.</string>
+    <string name="card_wrong">Itu tempat yang lain. Pilih %1$s itu sendiri.</string>
     <string name="cancel">Batal</string>
     <string name="conflict_title">Nama ini sudah dipakai</string>
     <string name="conflict_text">Di %2$s sudah ada file bernama %1$s.</string>

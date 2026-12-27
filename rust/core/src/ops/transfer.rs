@@ -8,10 +8,11 @@ use std::sync::atomic::Ordering;
 use rustix::fs::{Advice, fadvise};
 use rustix::io::Errno;
 
-use super::disk::{Real, Step, System, identity, largest_file, look, rename_to_free, sync_folder};
+use super::disk::{Limits, Real, Step, System, identity, look, rename_to_free, sync_folder};
+use super::documents::{create_file, remove_file};
 use super::journal::{self, Journal, Original};
 use super::name::{folded, numbered};
-use super::{Action, Conflict, Failure, Item, Job, Outcome, Progress, Reason};
+use super::{Action, Conflict, Documents, Failure, Item, Job, Outcome, Progress, Reason};
 use crate::checksum::Checksum;
 
 /// A multiple of 8, as `Checksum` requires.
@@ -62,8 +63,13 @@ pub fn check(job: &Job) -> Result<Check, Failure> {
 
 /// Blocks until the job is done or cancelled. Returns one outcome per item. An error means that
 /// nothing was changed.
-pub fn run(job: &Job, progress: &Progress, journals: &Path) -> io::Result<Vec<Outcome>> {
-    run_on(&Real, job, progress, journals)
+pub fn run(
+    job: &Job,
+    progress: &Progress,
+    journals: &Path,
+    documents: &dyn Documents,
+) -> io::Result<Vec<Outcome>> {
+    run_on(&Real, job, progress, journals, documents)
 }
 
 pub(super) fn run_on(
@@ -71,9 +77,10 @@ pub(super) fn run_on(
     job: &Job,
     progress: &Progress,
     journals: &Path,
+    documents: &dyn Documents,
 ) -> io::Result<Vec<Outcome>> {
     let _busy = journal::lock();
-    let plan = Plan::new(system, job);
+    let plan = Plan::new(system, documents, job);
     progress
         .total_bytes
         .store(plan.work.iter().sum(), Ordering::Relaxed);
@@ -84,6 +91,7 @@ pub(super) fn run_on(
         .collect();
     let mut run = Run {
         system,
+        documents,
         job,
         progress,
         journal: Journal::create(
@@ -131,7 +139,7 @@ struct Plan {
 }
 
 impl Plan {
-    fn new(system: &dyn System, job: &Job) -> Self {
+    fn new(system: &dyn System, documents: &dyn Documents, job: &Job) -> Self {
         let mut plan = Self {
             work: Vec::with_capacity(job.items.len()),
             free_names: HashSet::new(),
@@ -147,7 +155,8 @@ impl Plan {
             if let Some(source) = &source {
                 plan.source_files.insert(identity(source));
             }
-            if matches!(look(&item.target), Ok(None)) {
+            // Names on a card are not held by empty files, so there are none to clean up.
+            if !documents.covers(&item.target) && matches!(look(&item.target), Ok(None)) {
                 plan.free_names.insert(item.target.clone());
             }
             let folder = item.target.parent().and_then(|folder| {
@@ -181,6 +190,7 @@ impl Plan {
 
 struct Run<'a> {
     system: &'a dyn System,
+    documents: &'a dyn Documents,
     job: &'a Job,
     progress: &'a Progress,
     journal: Journal,
@@ -215,7 +225,7 @@ impl Run<'_> {
         }
         self.system.step(Step::Started).map_err(Failure::source)?;
         if self.job.action == Action::Move && self.system.is_same_volume(&source, &target_folder) {
-            match self.place(&item.source, item, source.len() == 0) {
+            match self.place(index, &item.source, item, source.len() == 0) {
                 Ok(Some(path)) => return Ok(Outcome::Done(path)),
                 Ok(None) => return Ok(Outcome::Skipped),
                 Err(error) if Errno::from_io_error(&error) == Some(Errno::XDEV) => {}
@@ -239,8 +249,12 @@ impl Run<'_> {
         if free < source.len().saturating_add(SPACE_MARGIN) {
             return Err(Failure::new(Reason::NoSpace, format!("{free} bytes free")));
         }
-        if source.len() > largest_file(folder) {
+        let limits = Limits::of(folder);
+        if !limits.allow_size(source.len()) {
             return Err(Failure::new(Reason::TooLarge, "FAT file size limit"));
+        }
+        if !limits.allow_name(item.target.file_name().unwrap_or_default()) {
+            return Err(Failure::new(Reason::BadName, "FAT forbids this name"));
         }
         // Staying open, the file keeps its identity until it is deleted.
         let mut from = File::open(&item.source).map_err(Failure::source)?;
@@ -253,15 +267,20 @@ impl Run<'_> {
                 .map_err(Failure::target)?;
         }
         let part = self.journal.part(folder, index);
-        let to = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&part)
-            .map_err(Failure::target)?;
+        let to = match create_file(self.documents, &part) {
+            Ok(to) => to,
+            Err(error) => {
+                // The system may have created it without being able to open it.
+                if self.documents.covers(&part) {
+                    self.remove_part(&part);
+                }
+                return Err(Failure::target(error));
+            }
+        };
         let placed = self
             .fill(&mut from, to, &part, item, source)
             .and_then(|()| {
-                self.place(&part, item, source.len() == 0)
+                self.place(index, &part, item, source.len() == 0)
                     .map_err(Failure::target)
             });
         let path = match placed {
@@ -368,7 +387,7 @@ impl Run<'_> {
         sync_folder(folder).map_err(Failure::target)?;
         self.system.step(Step::Placed).map_err(Failure::source)?;
         unchanged(&item.source, source)?;
-        fs::remove_file(&item.source).map_err(Failure::source)?;
+        remove_file(self.documents, &item.source).map_err(Failure::source)?;
         // The file is gone, so there is nothing left that could fail.
         let _ = self.system.step(Step::SourceDeleted);
         Ok(())
@@ -376,14 +395,27 @@ impl Run<'_> {
 
     /// Moves `from` within its volume to the wanted name or, if that is taken, to a numbered one.
     /// `None` means that the user wants to skip taken names.
-    fn place(&mut self, from: &Path, item: &Item, is_empty: bool) -> io::Result<Option<PathBuf>> {
+    fn place(
+        &mut self,
+        index: usize,
+        from: &Path,
+        item: &Item,
+        is_empty: bool,
+    ) -> io::Result<Option<PathBuf>> {
+        if self.documents.covers(from) != self.documents.covers(&item.target) {
+            return Err(Errno::XDEV.into());
+        }
         if item.conflict == Conflict::Replace && self.may_replace(&item.target)? {
             if is_empty {
                 self.journal.release(&item.target)?;
             }
             // The old file must not be lost before the new content is on the storage.
             File::open(from)?.sync_all()?;
-            fs::rename(from, &item.target)?;
+            if self.documents.covers(&item.target) {
+                self.replace_document(index, from, &item.target)?;
+            } else {
+                fs::rename(from, &item.target)?;
+            }
             self.protect(&item.target);
             return Ok(Some(item.target.clone()));
         }
@@ -408,6 +440,26 @@ impl Run<'_> {
         Err(io::Error::other("no free name"))
     }
 
+    /// The system cannot overwrite a file with a rename, so the old one gets another name first.
+    fn replace_document(&mut self, index: usize, from: &Path, target: &Path) -> io::Result<()> {
+        let len = fs::symlink_metadata(from)?.len();
+        let old = self.journal.replace(index, from, target, len)?;
+        self.documents.rename(target, &old)?;
+        let renamed = self
+            .system
+            .step(Step::OldKept)
+            .and_then(|()| self.documents.rename(from, target));
+        if let Err(error) = renamed {
+            // If this fails too, the journal brings the old file back later.
+            self.is_clean &= self.documents.rename(&old, target).is_ok();
+            return Err(error);
+        }
+        let folder = target.parent().unwrap_or(target);
+        let is_removed = sync_folder(folder).and_then(|()| self.documents.remove(&old));
+        self.is_clean &= is_removed.is_ok();
+        Ok(())
+    }
+
     fn may_replace(&self, target: &Path) -> io::Result<bool> {
         Ok(look(target)?.is_some_and(|found| {
             found.is_file()
@@ -430,6 +482,14 @@ impl Run<'_> {
         }
         if is_empty {
             self.journal.release(to)?;
+        }
+        if self.documents.covers(to) {
+            self.system.step(Step::Reserved)?;
+            return match self.documents.rename(from, to) {
+                Ok(()) => Ok(true),
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+                Err(error) => Err(error),
+            };
         }
         if self.job.atomic_rename
             && let Some(is_moved) = rename_to_free(from, to)?
@@ -461,7 +521,7 @@ impl Run<'_> {
     }
 
     fn remove_part(&mut self, part: &Path) {
-        if let Err(error) = fs::remove_file(part) {
+        if let Err(error) = remove_file(self.documents, part) {
             self.is_clean &= error.kind() == io::ErrorKind::NotFound && self.is_mounted(part);
         }
     }

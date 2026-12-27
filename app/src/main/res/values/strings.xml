@@ -99,6 +99,9 @@
     <string name="files_no_space">Not enough space on %1$s. You need %2$s more.</string>
     <string name="files_nothing_changed">Nothing was changed.</string>
     <string name="ok">OK</string>
+    <string name="card_title">Allow changes on %1$s</string>
+    <string name="card_text">This version of Android asks you before an app can change files on a memory card. On the next screen, choose %1$s itself, not a folder on it.</string>
+    <string name="card_wrong">That was a different place. Choose %1$s itself.</string>
     <string name="cancel">Cancel</string>
     <string name="conflict_title">This name is taken</string>
     <string name="conflict_text">%2$s already has a file named %1$s.</string>

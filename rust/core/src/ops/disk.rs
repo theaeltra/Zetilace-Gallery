@@ -1,6 +1,7 @@
 use std::ffi::OsStr;
 use std::fs::{self, File, Metadata};
 use std::io;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path};
 
@@ -26,6 +27,7 @@ pub(super) enum Step {
     Verified,
     Reserved,
     NameHeld,
+    OldKept,
     Placed,
     SourceDeleted,
 }
@@ -90,30 +92,54 @@ pub(super) fn sync_folder(folder: &Path) -> io::Result<()> {
     }
 }
 
-/// Largest file the volume of `folder` can hold, as far as that is known.
-pub(super) fn largest_file(folder: &Path) -> u64 {
-    match fs::read_to_string("/proc/self/mounts") {
-        Ok(mounts) if is_fat(&mounts, folder) => FAT_MAX,
-        _ => u64::MAX,
-    }
+/// What a card with a FAT file system cannot store. Nothing is refused if the kind is unknown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Limits {
+    None,
+    /// exFAT forbids the same characters in names as FAT32.
+    Names,
+    NamesAndSize,
 }
 
-/// Apps see a card as `/storage/<id>`, while the real file system is mounted at
-/// `/mnt/media_rw/<id>`. USB drives have only the latter.
-fn is_fat(mounts: &str, folder: &Path) -> bool {
-    let place = folder
-        .strip_prefix("/storage")
-        .or_else(|_| folder.strip_prefix("/mnt/media_rw"));
-    let Ok(Some(Component::Normal(id))) = place.map(|place| place.components().next()) else {
-        return false;
-    };
-    mounts.lines().any(|line| {
-        let mut fields = line.split(' ').skip(1);
-        let (Some(point), Some(kind)) = (fields.next(), fields.next()) else {
-            return false;
+impl Limits {
+    pub fn of(folder: &Path) -> Self {
+        fs::read_to_string("/proc/self/mounts")
+            .map_or(Self::None, |mounts| Self::find(&mounts, folder))
+    }
+
+    /// Apps see a card as `/storage/<id>`, while the real file system is mounted at
+    /// `/mnt/media_rw/<id>`. USB drives have only the latter.
+    fn find(mounts: &str, folder: &Path) -> Self {
+        let place = folder
+            .strip_prefix("/storage")
+            .or_else(|_| folder.strip_prefix("/mnt/media_rw"));
+        let Ok(Some(Component::Normal(id))) = place.map(|place| place.components().next()) else {
+            return Self::None;
         };
-        matches!(kind, "vfat" | "msdos") && Path::new(point).file_name() == Some(OsStr::new(id))
-    })
+        let mut limits = mounts.lines().filter_map(|line| {
+            let mut fields = line.split(' ').skip(1);
+            let (point, kind) = (fields.next()?, fields.next()?);
+            let limits = match kind {
+                "vfat" | "msdos" => Self::NamesAndSize,
+                "exfat" | "sdfat" | "texfat" => Self::Names,
+                _ => return None,
+            };
+            (Path::new(point).file_name() == Some(OsStr::new(id))).then_some(limits)
+        });
+        limits.next_back().unwrap_or(Self::None)
+    }
+
+    pub fn allow_size(self, len: u64) -> bool {
+        self != Self::NamesAndSize || len <= FAT_MAX
+    }
+
+    pub fn allow_name(self, name: &OsStr) -> bool {
+        self == Self::None
+            || !name
+                .as_bytes()
+                .iter()
+                .any(|byte| byte.is_ascii_control() || b"\\/:*?\"<>|".contains(byte))
+    }
 }
 
 #[cfg(test)]
@@ -121,16 +147,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fat_cards_are_recognised_by_their_id() {
+    fn cards_are_recognised_by_their_id() {
         let mounts = "/dev/fuse /storage/1234-5678 fuse rw 0 0\n\
             /dev/block/vold/public:179,1 /mnt/media_rw/1234-5678 vfat rw 0 0\n\
             /dev/block/vold/public:8,1 /mnt/media_rw/ABCD-0000 exfat rw 0 0\n\
             /dev/block/a /firmware vfat ro 0 0\nbroken";
-        assert!(is_fat(mounts, Path::new("/storage/1234-5678/DCIM/Camera")));
-        assert!(is_fat(mounts, Path::new("/mnt/media_rw/1234-5678")));
-        assert!(!is_fat(mounts, Path::new("/mnt/media_rw/ABCD-0000/DCIM")));
-        assert!(!is_fat(mounts, Path::new("/storage/ABCD-0000/DCIM")));
-        assert!(!is_fat(mounts, Path::new("/storage/emulated/0/DCIM")));
-        assert!(!is_fat(mounts, Path::new("/firmware")));
+        let limits = |folder: &str| Limits::find(mounts, Path::new(folder));
+        assert_eq!(
+            limits("/storage/1234-5678/DCIM/Camera"),
+            Limits::NamesAndSize
+        );
+        assert_eq!(limits("/mnt/media_rw/1234-5678"), Limits::NamesAndSize);
+        assert_eq!(limits("/mnt/media_rw/ABCD-0000/DCIM"), Limits::Names);
+        assert_eq!(limits("/storage/ABCD-0000/DCIM"), Limits::Names);
+        assert_eq!(limits("/storage/emulated/0/DCIM"), Limits::None);
+        assert_eq!(limits("/firmware"), Limits::None);
+    }
+
+    #[test]
+    fn cards_refuse_large_files_and_some_names() {
+        assert!(Limits::NamesAndSize.allow_size(FAT_MAX));
+        assert!(!Limits::NamesAndSize.allow_size(FAT_MAX + 1));
+        assert!(Limits::Names.allow_size(FAT_MAX + 1));
+        for name in ["a:b.jpg", "a?.jpg", "a\nb.jpg"] {
+            assert!(!Limits::Names.allow_name(OsStr::new(name)));
+            assert!(Limits::None.allow_name(OsStr::new(name)));
+        }
+        assert!(Limits::NamesAndSize.allow_name(OsStr::new("liburan (1) 😀.jpg")));
     }
 }

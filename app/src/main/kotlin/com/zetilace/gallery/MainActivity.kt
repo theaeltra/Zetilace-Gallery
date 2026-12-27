@@ -20,7 +20,7 @@ class MainActivity : ComponentActivity() {
         viewModelFactory {
             initializer { LibraryViewModel(container.media, createSavedStateHandle()) }
             initializer { AlbumsViewModel(container.media, container.albums) }
-            initializer { FilesViewModel(container.media, container.jobs, container.albums) }
+            initializer { FilesViewModel(container.media, container.jobs, container.albums, container.cardAccess) }
         }
     }
     private val library: LibraryViewModel by viewModels { models.value }

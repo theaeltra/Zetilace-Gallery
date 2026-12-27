@@ -5,11 +5,12 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::PathBuf;
 
 use jni::errors::ThrowRuntimeExAndDefault;
-use jni::objects::{JByteArray, JClass, JLongArray};
+use jni::objects::{JByteArray, JClass, JLongArray, JObject};
 use jni::sys::jlong;
 use jni::{Env, EnvUnowned};
 use zg_core::ops::{self, Failure, Job, Outcome, Progress, wire};
 
+use crate::documents::CardFiles;
 use crate::registry::Registry;
 use crate::{BridgeError, Result, long_array, text};
 
@@ -87,7 +88,8 @@ pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeJobCheck<
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
-/// Blocks until the job is finished or cancelled. Returns one outcome per item.
+/// Blocks until the job is finished or cancelled. Returns one outcome per item. `cards` holds the
+/// volumes that only `files` can change as UTF-8 lines, here and below.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeJobRun<'local>(
     mut env: EnvUnowned<'local>,
@@ -95,11 +97,19 @@ pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeJobRun<'l
     progress: jlong,
     job: JByteArray<'local>,
     journal: JByteArray<'local>,
+    files: JObject<'local>,
+    cards: JByteArray<'local>,
 ) -> JByteArray<'local> {
     env.with_env(|env| -> Result<_> {
         let progress = PROGRESS.get(progress)?;
         let (job, journal) = (read_job(env, &job)?, path(env, &journal)?);
-        let outcomes = ops::run(&job, &progress, &journal)?;
+        let cards = text(env, &cards)?;
+        let outcomes = ops::run(
+            &job,
+            &progress,
+            &journal,
+            &CardFiles::new(env, &files, &cards),
+        )?;
         Ok(env.byte_array_from_slice(&wire::write_outcomes(&outcomes))?)
     })
     .resolve::<ThrowRuntimeExAndDefault>()
@@ -113,10 +123,13 @@ pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeRecover<'
     _class: JClass<'local>,
     journal: JByteArray<'local>,
     roots: JByteArray<'local>,
+    files: JObject<'local>,
+    cards: JByteArray<'local>,
 ) -> JByteArray<'local> {
     env.with_env(|env| -> Result<_> {
         let roots: Vec<PathBuf> = text(env, &roots)?.lines().map(PathBuf::from).collect();
-        let recovery = ops::recover(&path(env, &journal)?, &roots)?;
+        let (journal, cards) = (path(env, &journal)?, text(env, &cards)?);
+        let recovery = ops::recover(&journal, &roots, &CardFiles::new(env, &files, &cards))?;
         let restored: Vec<_> = recovery.restored.into_iter().map(Outcome::Done).collect();
         Ok(env.byte_array_from_slice(&wire::write_outcomes(&restored))?)
     })
@@ -130,9 +143,12 @@ pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeFolderCre
     _class: JClass<'local>,
     parent: JByteArray<'local>,
     name: JByteArray<'local>,
+    files: JObject<'local>,
+    cards: JByteArray<'local>,
 ) -> JByteArray<'local> {
     env.with_env(|env| -> Result<_> {
-        let created = ops::create_folder(&path(env, &parent)?, &text(env, &name)?);
+        let (parent, name, cards) = (path(env, &parent)?, text(env, &name)?, text(env, &cards)?);
+        let created = ops::create_folder(&parent, &name, &CardFiles::new(env, &files, &cards));
         folder_outcome(env, created)
     })
     .resolve::<ThrowRuntimeExAndDefault>()
@@ -145,9 +161,12 @@ pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeFolderRen
     _class: JClass<'local>,
     folder: JByteArray<'local>,
     name: JByteArray<'local>,
+    files: JObject<'local>,
+    cards: JByteArray<'local>,
 ) -> JByteArray<'local> {
     env.with_env(|env| -> Result<_> {
-        let renamed = ops::rename_folder(&path(env, &folder)?, &text(env, &name)?);
+        let (folder, name, cards) = (path(env, &folder)?, text(env, &name)?, text(env, &cards)?);
+        let renamed = ops::rename_folder(&folder, &name, &CardFiles::new(env, &files, &cards));
         folder_outcome(env, renamed)
     })
     .resolve::<ThrowRuntimeExAndDefault>()

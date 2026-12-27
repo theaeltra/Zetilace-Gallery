@@ -5,6 +5,8 @@ import android.content.Context
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import com.zetilace.gallery.data.AlbumRepository
+import com.zetilace.gallery.data.CardAccess
+import com.zetilace.gallery.data.CardDocuments
 import com.zetilace.gallery.data.FileJobs
 import com.zetilace.gallery.data.FolderStore
 import com.zetilace.gallery.data.MediaRepository
@@ -26,6 +28,8 @@ class AppContainer(context: Context) {
     private val folders = FolderStore(context)
     val media = MediaRepository(context, scope)
     private val scans = ScanLog(context, media)
-    val jobs = FileJobs(context, scope, media, scans)
-    val albums = AlbumRepository(context, scope, media, folders, scans)
+    private val cards = CardDocuments(context)
+    val cardAccess = CardAccess(context, scope, cards)
+    val jobs = FileJobs(context, scope, media, scans, cards)
+    val albums = AlbumRepository(context, scope, media, folders, scans, cards, cardAccess)
 }

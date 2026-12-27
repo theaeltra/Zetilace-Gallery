@@ -2,6 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::fs::{self, File, Metadata};
 use std::io;
+use std::os::unix::fs::PermissionsExt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -13,7 +14,7 @@ use super::disk::{Step, System};
 use super::transfer::run_on;
 use super::*;
 
-const STEPS: [Step; 9] = [
+const STEPS: [Step; 10] = [
     Step::Started,
     Step::PartCreated,
     Step::Copying,
@@ -21,12 +22,17 @@ const STEPS: [Step; 9] = [
     Step::Verified,
     Step::Reserved,
     Step::NameHeld,
+    Step::OldKept,
     Step::Placed,
     Step::SourceDeleted,
 ];
 
 /// A folder of its own for every test, never the media of the user.
-struct Place(PathBuf);
+struct Place {
+    root: PathBuf,
+    /// Folders that are on a card, as of the last job.
+    card: Cell<&'static [&'static str]>,
+}
 
 impl Place {
     fn new() -> Self {
@@ -36,7 +42,10 @@ impl Place {
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         );
-        let place = Self(std::env::temp_dir().join(name));
+        let place = Self {
+            root: std::env::temp_dir().join(name),
+            card: Cell::new(&[]),
+        };
         for folder in ["from", "to"] {
             fs::create_dir_all(place.path(folder)).unwrap();
         }
@@ -44,7 +53,7 @@ impl Place {
     }
 
     fn path(&self, path: &str) -> PathBuf {
-        self.0.join(path)
+        self.root.join(path)
     }
 
     fn write(&self, path: &str, content: &str) {
@@ -71,9 +80,19 @@ impl Place {
             .collect()
     }
 
-    fn run(&self, system: &dyn System, job: &Job) -> Vec<Outcome> {
+    /// Makes the folders on the card read-only for as long as the result lives.
+    fn insert_card(&self) -> Card {
+        let folders = self.card.get().iter().map(|folder| self.path(folder));
+        let card = Card(folders.collect());
+        card.set_mode(0o555);
+        card
+    }
+
+    fn run(&self, fake: &Fake, job: &Job) -> Vec<Outcome> {
         let progress = Progress::default();
-        let outcomes = run_on(system, job, &progress, &self.path("journal")).unwrap();
+        self.card.set(fake.card);
+        let card = self.insert_card();
+        let outcomes = run_on(fake, job, &progress, &self.path("journal"), &card).unwrap();
         assert_eq!(progress.items() as usize, job.items.len());
         assert_eq!(progress.bytes(), progress.total_bytes());
         assert_eq!(self.journals(), 0);
@@ -85,15 +104,19 @@ impl Place {
     }
 
     fn recover(&self) -> Recovery {
-        recover(&self.path("journal"), std::slice::from_ref(&self.0)).unwrap()
+        let roots = std::slice::from_ref(&self.root);
+        recover(&self.path("journal"), roots, &self.insert_card()).unwrap()
     }
 
-    /// Runs a job that is expected to stop suddenly.
-    fn crash(&self, system: &dyn System, job: &Job) {
+    /// Runs a job that may stop suddenly. Returns whether it did.
+    fn crash(&self, fake: &Fake, job: &Job) -> bool {
+        self.card.set(fake.card);
+        let card = self.insert_card();
+        let journals = self.path("journal");
         catch_unwind(AssertUnwindSafe(|| {
-            run_on(system, job, &Progress::default(), &self.path("journal"))
+            run_on(fake, job, &Progress::default(), &journals, &card)
         }))
-        .unwrap_err();
+        .is_err()
     }
 
     /// The unfinished copy of the first item of the job that was stopped.
@@ -106,7 +129,7 @@ impl Place {
 
 impl Drop for Place {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        let _ = fs::remove_dir_all(&self.root);
     }
 }
 
@@ -117,9 +140,67 @@ fn files(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
         .collect()
 }
 
+/// Folders on a memory card before Android 11: the app can only read them, and the system changes
+/// files on its behalf.
+struct Card(Vec<PathBuf>);
+
+impl Card {
+    fn set_mode(&self, mode: u32) {
+        for folder in &self.0 {
+            fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
+        }
+    }
+
+    fn as_system<T>(&self, act: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+        self.set_mode(0o755);
+        let result = act();
+        self.set_mode(0o555);
+        result
+    }
+}
+
+impl Drop for Card {
+    fn drop(&mut self) {
+        self.set_mode(0o755);
+    }
+}
+
+impl Documents for Card {
+    fn covers(&self, path: &Path) -> bool {
+        self.0.iter().any(|folder| path.starts_with(folder))
+    }
+
+    fn create(&self, path: &Path) -> io::Result<File> {
+        assert!(self.covers(path));
+        self.as_system(|| File::create_new(path))
+    }
+
+    fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
+        assert!(self.covers(from) && self.covers(to));
+        if from.parent() != to.parent() && from.file_name() != to.file_name() {
+            return Err(Errno::XDEV.into());
+        }
+        if fs::symlink_metadata(to).is_ok() {
+            return Err(io::ErrorKind::AlreadyExists.into());
+        }
+        self.as_system(|| fs::rename(from, to))
+    }
+
+    fn remove(&self, path: &Path) -> io::Result<()> {
+        assert!(self.covers(path));
+        self.as_system(|| fs::remove_file(path))
+    }
+
+    fn create_folder(&self, path: &Path) -> io::Result<()> {
+        assert!(self.covers(path));
+        self.as_system(|| fs::create_dir(path))
+    }
+}
+
 #[derive(Default)]
 struct Fake {
     other_volume: bool,
+    card: &'static [&'static str],
     free: Option<u64>,
     on_step: Option<Box<dyn Fn(Step) -> io::Result<()>>>,
 }
@@ -153,7 +234,8 @@ fn job(action: Action, items: Vec<Item>) -> Job {
     }
 }
 
-/// Every way to do a job: within or across volumes, with and without `renameat2`.
+/// Every way to do a job: within or across volumes, with and without `renameat2`, and with memory
+/// cards that only the system can write.
 fn each_way(test: impl Fn(&Fake, bool)) {
     for other_volume in [false, true] {
         for atomic_rename in [false, true] {
@@ -163,6 +245,20 @@ fn each_way(test: impl Fn(&Fake, bool)) {
             };
             test(&fake, atomic_rename);
         }
+    }
+    let on_cards: [(bool, &[&str]); 4] = [
+        (false, &["from", "to"]),
+        (true, &["from", "to"]),
+        (true, &["from"]),
+        (true, &["to"]),
+    ];
+    for (other_volume, card) in on_cards {
+        let fake = Fake {
+            other_volume,
+            card,
+            ..Fake::default()
+        };
+        test(&fake, false);
     }
 }
 
@@ -374,6 +470,7 @@ fn an_error_at_any_step_loses_nothing() {
                     let place = risky_place();
                     let fake = Fake {
                         other_volume: fake.other_volume,
+                        card: fake.card,
                         on_step: Some(Box::new(move |now| {
                             if now == step {
                                 Err(errno.into())
@@ -416,6 +513,7 @@ fn a_crash_at_any_step_loses_nothing() {
                     };
                     let fake = Fake {
                         other_volume: fake.other_volume,
+                        card: fake.card,
                         on_step: Some(Box::new(move |now| {
                             if now == step {
                                 panic!("power loss");
@@ -429,14 +527,9 @@ fn a_crash_at_any_step_loses_nothing() {
                         items: vec![place.item("from/a.jpg", target, conflict)],
                         atomic_rename,
                     };
-                    let is_stopped = catch_unwind(AssertUnwindSafe(|| {
-                        run_on(&fake, &job, &Progress::default(), &place.path("journal"))
-                    }))
-                    .is_err();
-                    let context = format!(
-                        "{action:?} {step:?} {fake_kind}",
-                        fake_kind = fake.other_volume
-                    );
+                    let is_stopped = place.crash(&fake, &job);
+                    let context =
+                        format!("{action:?} {step:?} {} {:?}", fake.other_volume, fake.card);
                     assert_eq!(place.journals(), usize::from(is_stopped));
                     assert_safe(&place, &context);
                     assert_eq!(place.recover(), Recovery::default());
@@ -448,6 +541,55 @@ fn a_crash_at_any_step_loses_nothing() {
                             "{context}: {name}"
                         );
                     }
+                });
+            }
+        }
+    }
+}
+
+/// Replacing must leave the old or the new file under the name, and never lose the new content.
+#[test]
+fn replacing_loses_nothing_at_any_step() {
+    let content = "content".repeat(200_000);
+    for action in [Action::Copy, Action::Move] {
+        for step in STEPS {
+            for is_crash in [false, true] {
+                each_way(|fake, atomic_rename| {
+                    let place = risky_place();
+                    let fake = Fake {
+                        other_volume: fake.other_volume,
+                        card: fake.card,
+                        on_step: Some(Box::new(move |now| {
+                            if now != step {
+                                return Ok(());
+                            }
+                            assert!(!is_crash, "power loss");
+                            Err(Errno::IO.into())
+                        })),
+                        ..Fake::default()
+                    };
+                    let job = Job {
+                        action,
+                        items: vec![place.item("from/a.jpg", "to/a.jpg", Conflict::Replace)],
+                        atomic_rename,
+                    };
+                    if is_crash {
+                        place.crash(&fake, &job);
+                        assert_eq!(place.recover().waiting, 0);
+                    } else {
+                        place.run(&fake, &job);
+                    }
+                    let context = format!(
+                        "{action:?} {step:?} {is_crash} {} {:?}",
+                        fake.other_volume, fake.card
+                    );
+                    assert_eq!(place.journals(), 0, "{context}");
+                    let (from, to) = (place.list("from"), place.list("to"));
+                    assert_eq!(to.keys().collect::<Vec<_>>(), ["a.jpg"], "{context}");
+                    let is_new = to["a.jpg"] == content;
+                    assert!(is_new || to["a.jpg"] == "old", "{context}");
+                    let original = from.get("a.jpg").is_some_and(|found| *found == content);
+                    assert!(is_new || original, "{context}: nothing left");
                 });
             }
         }
@@ -472,11 +614,11 @@ fn recovery_waits_for_volumes_and_spares_other_files() {
     let items = vec![place.item("from/a.jpg", "to/a.jpg", Conflict::KeepBoth)];
     let job = job(Action::Move, items);
     let journals = place.path("journal");
-    place.crash(&fake, &job);
+    assert!(place.crash(&fake, &job));
     assert_eq!(place.list("to").len(), 4);
 
     fs::rename(place.path("to"), place.path("unplugged")).unwrap();
-    assert_eq!(recover(&journals, &[]).unwrap().waiting, 1);
+    assert_eq!(recover(&journals, &[], &NoDocuments).unwrap().waiting, 1);
     assert_eq!(place.journals(), 1);
     fs::rename(place.path("unplugged"), place.path("to")).unwrap();
     assert_eq!(place.recover(), Recovery::default());
@@ -596,7 +738,14 @@ fn cancelling_keeps_finished_files_and_cleans_up() {
         })
         .to_vec();
     let journals = place.path("journal");
-    let outcomes = run_on(&fake, &job(Action::Move, items), &progress, &journals).unwrap();
+    let outcomes = run_on(
+        &fake,
+        &job(Action::Move, items),
+        &progress,
+        &journals,
+        &NoDocuments,
+    )
+    .unwrap();
     assert!(matches!(outcomes[0], Outcome::Done(_)));
     assert_eq!(reason(&outcomes[1]), Reason::Cancelled);
     assert_eq!(reason(&outcomes[2]), Reason::Cancelled);
@@ -606,9 +755,9 @@ fn cancelling_keeps_finished_files_and_cleans_up() {
 }
 
 /// Waits for the jobs of other tests, which run at the same time.
-fn rename(folder: &Path, name: &str) -> Result<PathBuf, Failure> {
+fn rename(folder: &Path, name: &str, documents: &dyn Documents) -> Result<PathBuf, Failure> {
     loop {
-        match rename_folder(folder, name) {
+        match rename_folder(folder, name, documents) {
             Err(failure) if failure.reason == Reason::Busy => std::thread::yield_now(),
             result => return result,
         }
@@ -617,26 +766,24 @@ fn rename(folder: &Path, name: &str) -> Result<PathBuf, Failure> {
 
 #[test]
 fn folders_are_created_and_renamed() {
-    let place = Place::new();
-    let made = create_folder(&place.0, "Liburan 😀").unwrap();
-    assert!(made.is_dir());
-    assert_eq!(
-        create_folder(&place.0, "Liburan 😀").unwrap_err().reason,
-        Reason::NameTaken
-    );
-    assert_eq!(
-        create_folder(&place.0, "a/b").unwrap_err().reason,
-        Reason::BadName
-    );
-    fs::write(made.join("a.jpg"), "a").unwrap();
-    assert_eq!(rename(&made, "to").unwrap_err().reason, Reason::NameTaken);
-    let renamed = rename(&made, "Bali").unwrap();
-    assert_eq!(place.list("Bali"), files(&[("a.jpg", "a")]));
-    assert!(!made.exists() && renamed.is_dir());
-    assert_eq!(
-        rename(&made, "Lagi").unwrap_err().reason,
-        Reason::SourceMissing
-    );
+    for card in [&[][..], &[""]] {
+        let place = Place::new();
+        place.card.set(card);
+        let card = place.insert_card();
+        let create = |name| create_folder(&place.root, name, &card);
+        let made = create("Liburan 😀").unwrap();
+        assert!(made.is_dir());
+        assert_eq!(create("Liburan 😀").unwrap_err().reason, Reason::NameTaken);
+        assert_eq!(create("a/b").unwrap_err().reason, Reason::BadName);
+        fs::write(made.join("a.jpg"), "a").unwrap();
+        let taken = rename(&made, "to", &card).unwrap_err();
+        assert_eq!(taken.reason, Reason::NameTaken);
+        let renamed = rename(&made, "Bali", &card).unwrap();
+        assert_eq!(place.list("Bali"), files(&[("a.jpg", "a")]));
+        assert!(!made.exists() && renamed.is_dir());
+        let gone = rename(&made, "Lagi", &card).unwrap_err();
+        assert_eq!(gone.reason, Reason::SourceMissing);
+    }
 }
 
 /// A move across volumes that stops right after the original is deleted, on a volume that then
@@ -654,7 +801,7 @@ fn lost_rename() -> Place {
         ..across()
     };
     let items = vec![place.item("from/a.jpg", "to/a.jpg", Conflict::KeepBoth)];
-    place.crash(&fake, &job(Action::Move, items));
+    assert!(place.crash(&fake, &job(Action::Move, items)));
     assert_eq!(place.list("from"), files(&[]));
     fs::rename(place.path("to/a.jpg"), place.path(&place.part())).unwrap();
     place
@@ -677,7 +824,7 @@ fn the_last_copy_is_restored() {
 #[test]
 fn a_copy_is_kept_while_its_original_cannot_be_checked() {
     let place = lost_rename();
-    let recovery = recover(&place.path("journal"), &[place.path("to")]).unwrap();
+    let recovery = recover(&place.path("journal"), &[place.path("to")], &NoDocuments).unwrap();
     assert_eq!((recovery.waiting, recovery.restored.len()), (1, 0));
     assert_eq!(
         place.list("to").into_values().collect::<Vec<_>>(),
@@ -704,7 +851,7 @@ fn a_volume_that_disappears_is_cleaned_up_later() {
     let items = vec![place.item("from/a.jpg", "to/a.jpg", Conflict::KeepBoth)];
     let journals = place.path("journal");
     let job = job(Action::Move, items);
-    let outcomes = run_on(&fake, &job, &Progress::default(), &journals).unwrap();
+    let outcomes = run_on(&fake, &job, &Progress::default(), &journals, &NoDocuments).unwrap();
     assert!(matches!(outcomes[0], Outcome::Failed(_)));
     assert_eq!(place.journals(), 1);
     fs::rename(place.path("unplugged"), place.path("to")).unwrap();
@@ -749,7 +896,9 @@ fn folders_are_not_renamed_while_a_job_runs() {
     let fake = Fake {
         on_step: Some(Box::new(move |_| {
             assert_eq!(
-                rename_folder(&folder, "b").unwrap_err().reason,
+                rename_folder(&folder, "b", &NoDocuments)
+                    .unwrap_err()
+                    .reason,
                 Reason::Busy
             );
             Ok(())

@@ -17,30 +17,49 @@ internal object FileOps {
         return JobCheck.Ready(values[0], values[1], values.drop(2).map { it.toInt() })
     }
 
-    fun run(job: FileJob, progress: FileProgress, journal: File): List<FileOutcome> = FileJobFormat.readOutcomes(
-        NativeCore.nativeJobRun(progress.handle, encode(job), journal.path.encodeToByteArray()),
-    )
+    fun run(job: FileJob, progress: FileProgress, journal: File, cards: CardFiles): List<FileOutcome> =
+        FileJobFormat.readOutcomes(
+            NativeCore.nativeJobRun(
+                progress.handle,
+                encode(job),
+                journal.path.encodeToByteArray(),
+                cards,
+                lines(cards.roots),
+            ),
+        )
 
     /**
      * Cleans up after jobs that were interrupted. Call before the first job of a process, and again when a volume
      * is mounted. Returns the paths of files that became visible again.
      */
-    fun recover(journal: File, roots: List<String>): List<String> {
+    fun recover(journal: File, roots: List<String>, cards: CardFiles): List<String> {
         val restored = NativeCore.nativeRecover(
             journal.path.encodeToByteArray(),
-            roots.joinToString("\n").encodeToByteArray(),
+            lines(roots),
+            cards,
+            lines(cards.roots),
         )
         return FileJobFormat.readOutcomes(restored).mapNotNull { (it as? FileOutcome.Done)?.path }
     }
 
-    fun createFolder(parent: String, name: String): FileOutcome =
+    fun createFolder(parent: String, name: String, cards: CardFiles): FileOutcome =
         FileJobFormat.readOutcomes(
-            NativeCore.nativeFolderCreate(parent.encodeToByteArray(), name.encodeToByteArray()),
+            NativeCore.nativeFolderCreate(
+                parent.encodeToByteArray(),
+                name.encodeToByteArray(),
+                cards,
+                lines(cards.roots),
+            ),
         ).single()
 
-    fun renameFolder(folder: String, name: String): FileOutcome =
+    fun renameFolder(folder: String, name: String, cards: CardFiles): FileOutcome =
         FileJobFormat.readOutcomes(
-            NativeCore.nativeFolderRename(folder.encodeToByteArray(), name.encodeToByteArray()),
+            NativeCore.nativeFolderRename(
+                folder.encodeToByteArray(),
+                name.encodeToByteArray(),
+                cards,
+                lines(cards.roots),
+            ),
         ).single()
 
     fun isFolderName(name: String): Boolean = NativeCore.nativeIsFolderName(name.encodeToByteArray())
@@ -48,6 +67,8 @@ internal object FileOps {
     /** Null if unknown. */
     fun freeSpace(folder: String): Long? =
         NativeCore.nativeFreeSpace(folder.encodeToByteArray()).takeIf { it >= 0 }
+
+    private fun lines(paths: List<String>) = paths.joinToString("\n").encodeToByteArray()
 
     /** Before Android 11, the system kills apps that call `renameat2`. */
     private fun encode(job: FileJob) = FileJobFormat.write(job, atomicRename = Build.VERSION.SDK_INT >= 30)

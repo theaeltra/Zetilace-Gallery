@@ -5,6 +5,7 @@
 //! could leave behind is written to a journal first, so that `recover` can clean it up.
 
 mod disk;
+mod documents;
 mod failure;
 mod folder;
 mod journal;
@@ -19,6 +20,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 pub use disk::free_space;
+pub use documents::{Documents, NoDocuments};
 pub use failure::{Failure, Reason};
 pub use folder::{create_folder, rename_folder};
 pub use journal::{Recovery, recover};
