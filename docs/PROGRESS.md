@@ -5,7 +5,7 @@ Catatan serah terima antar sesi agent. Jaga tetap pendek: tulis keadaan sekarang
 ## Sekarang
 
 - **Fase aktif:** 3 sampai 8. Kode Fase 3–7 sudah ditulis, tetapi belum ada fase yang memenuhi semua syaratnya
-- **Terbukti di emulator API 34** (run 52147423759): `smoke.sh`, `viewer.sh`, `files.sh`, `usb.sh`, `scroll.sh`. Belum pernah lolos: `card.sh` secara utuh, `trash.sh`, `search.sh`, `edit.sh`, `settings.sh`, `root.sh`
+- **Terbukti di emulator API 34** (run 52150516622): `smoke.sh`, `viewer.sh`, `files.sh`, `trash.sh`, `search.sh`, `usb.sh`, `scroll.sh`. Belum pernah lolos: `card.sh` secara utuh, `edit.sh`, `settings.sh`, `root.sh`, `screens.sh`
 - **Langkah berikutnya:** buat CI hijau, jalankan `gh workflow run matrix.yml -f run_id=<run hijau>`, centang fase yang terbukti, lalu sisa Fase 8 (ukuran layar, font 200%, TalkBack, review)
 - **CI terakhir:** lihat `gh run list --limit 3`
 - **Penghalang:** tidak ada
@@ -59,6 +59,8 @@ Tulis perangkat, commit, jumlah item, dan angkanya.
 Sibuk = load average sekitar 18. Urut nama untuk 50.000 item melewati target saat HP sibuk. Urutan bawaan (tanggal) tetap memenuhi target.
 
 Pencarian (`Search` di bench yang sama): 27,6 ms untuk 50.000 item, 47,6 ms untuk 100.000 item.
+
+**Ukuran APK release** (run 52154708402, R8 aktif): arm64-v8a 3,5 MB, armeabi-v7a 3,2 MB, x86 3,6 MB, x86_64 3,6 MB, universal 6,6 MB.
 
 ## Menunggu uji manual
 
