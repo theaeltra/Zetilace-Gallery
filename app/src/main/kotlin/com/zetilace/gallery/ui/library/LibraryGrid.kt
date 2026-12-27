@@ -3,6 +3,8 @@ package com.zetilace.gallery.ui.library
 import androidx.compose.runtime.Immutable
 import com.zetilace.gallery.core.MediaItems
 import com.zetilace.gallery.core.Sections
+import com.zetilace.gallery.data.MediaThumb
+import com.zetilace.gallery.data.ThumbSize
 import kotlin.math.roundToInt
 
 /** Everything the grid needs to show one snapshot, for each number of columns. */
@@ -15,6 +17,15 @@ class LibraryGrid(
     /** One array of packed `GridRow` per column option. */
     val rows: List<LongArray>,
 ) {
+    fun thumb(index: Int, size: ThumbSize) = MediaThumb(
+        volume = volumes[items.volume(index)],
+        id = items.id(index),
+        kind = items.kind(index),
+        modifiedS = items.modifiedS(index),
+        quarterTurns = items.quarterTurns(index),
+        size = size,
+    )
+
     /** Position of an item, or -1. */
     fun indexOf(volume: String, id: Long): Int {
         val number = volumes.indexOf(volume)

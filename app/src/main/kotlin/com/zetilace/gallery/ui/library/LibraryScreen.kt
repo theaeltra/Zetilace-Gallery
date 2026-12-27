@@ -6,14 +6,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.zetilace.gallery.R
 import com.zetilace.gallery.ui.components.MessagePane
 import com.zetilace.gallery.ui.components.PrimaryButton
+import com.zetilace.gallery.ui.components.stableInsets
 import com.zetilace.gallery.ui.permission.AccessNotice
 import com.zetilace.gallery.ui.permission.AccessRequester
 import com.zetilace.gallery.ui.theme.ZetilaceTheme
@@ -41,6 +40,7 @@ internal fun LibraryScreen(
     bottomPadding: Dp,
     onRetry: () -> Unit,
     onWidthChange: (Float) -> Unit,
+    onOpen: (volume: String, id: Long) -> Unit,
 ) {
     val title = stringResource(R.string.library_title)
     // Measured in every state, so that the grid is laid out for this screen from the start.
@@ -48,7 +48,7 @@ internal fun LibraryScreen(
     Spacer(
         Modifier
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            .windowInsetsPadding(stableInsets.only(WindowInsetsSides.Horizontal))
             .onSizeChanged { onWidthChange(it.width / density.density) },
     )
     when (state) {
@@ -62,7 +62,7 @@ internal fun LibraryScreen(
             AccessNotice(state.access, requester)
         }
         is LibraryUiState.Content ->
-            LibraryGridPane(state.grid, state.access, requester, gridState, bottomPadding)
+            LibraryGridPane(state.grid, state.access, requester, gridState, bottomPadding, onOpen)
     }
 }
 
@@ -76,7 +76,7 @@ private fun LoadingGrid(title: String) {
             .background(ZetilaceTheme.colors.background)
             .clipToBounds()
             .windowInsetsPadding(
-                WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
+                stableInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
             )
             .semantics { contentDescription = description },
         verticalArrangement = Arrangement.spacedBy(2.dp),

@@ -2,6 +2,7 @@ package com.zetilace.gallery.ui.library
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,16 +28,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.memory.MemoryCache
-import coil3.request.ImageRequest
 import com.zetilace.gallery.R
 import com.zetilace.gallery.core.MediaKind
 import com.zetilace.gallery.data.MediaThumb
+import com.zetilace.gallery.data.thumbRequest
 import com.zetilace.gallery.ui.icons.ZetilaceIcons
 import com.zetilace.gallery.ui.theme.OnPhoto
 import com.zetilace.gallery.ui.theme.PhotoScrim
@@ -51,6 +53,7 @@ internal fun PhotoCell(
     day: String?,
     isSkimming: () -> Boolean,
     onSettled: () -> Unit,
+    onOpen: () -> Unit,
 ) {
     val context = LocalContext.current
     // Read without observing, otherwise every cell is composed again when skimming starts.
@@ -63,13 +66,7 @@ internal fun PhotoCell(
             isReady = true
         }
     }
-    val request = remember(thumb, context) {
-        ImageRequest.Builder(context)
-            .data(thumb)
-            .size(thumb.size.px)
-            .placeholderMemoryCacheKey(thumb.copy(size = thumb.size.other).key)
-            .build()
-    }
+    val request = remember(thumb, context) { thumbRequest(context, thumb) }
     var isMissing by remember(thumb) { mutableStateOf(false) }
     val kind = stringResource(
         when (thumb.kind) {
@@ -90,7 +87,12 @@ internal fun PhotoCell(
             .clearAndSetSemantics {
                 role = Role.Image
                 contentDescription = listOfNotNull(kind, badge.takeIf { it != kind }, day).joinToString()
-            },
+                onClick {
+                    onOpen()
+                    true
+                }
+            }
+            .clickable(onClick = onOpen),
     ) {
         if (isMissing) {
             Icon(

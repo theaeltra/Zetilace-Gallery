@@ -5,7 +5,7 @@ import android.content.Context
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import com.zetilace.gallery.data.MediaRepository
-import com.zetilace.gallery.data.thumbnailLoader
+import com.zetilace.gallery.data.imageLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -13,7 +13,7 @@ import kotlinx.coroutines.SupervisorJob
 class GalleryApp : Application(), SingletonImageLoader.Factory {
     val container by lazy { AppContainer(this) }
 
-    override fun newImageLoader(context: Context): ImageLoader = thumbnailLoader(context)
+    override fun newImageLoader(context: Context): ImageLoader = imageLoader(context)
 }
 
 /** Objects that live as long as the process. */

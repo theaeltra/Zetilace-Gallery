@@ -19,8 +19,11 @@ import coil3.decode.DataSource
 import coil3.fetch.FetchResult
 import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
+import coil3.gif.AnimatedImageDecoder
+import coil3.gif.GifDecoder
 import coil3.key.Keyer
 import coil3.memory.MemoryCache
+import coil3.request.ImageRequest
 import coil3.request.Options
 import coil3.size.Precision
 import com.zetilace.gallery.core.MediaKind
@@ -55,11 +58,34 @@ enum class ThumbSize(val px: Int) {
     }
 }
 
-/** Loads [MediaThumb] and nothing else. There is no disk cache, as MediaStore already has one. */
-fun thumbnailLoader(context: Context): ImageLoader = ImageLoader.Builder(context)
+/** Where the original of a library item can be read. */
+fun mediaUri(volume: String, id: Long, kind: MediaKind): Uri {
+    // Older versions keep all volumes in one collection.
+    val store = if (Build.VERSION.SDK_INT >= 29) volume else "external"
+    val collection = if (kind == MediaKind.Video) {
+        MediaStore.Video.Media.getContentUri(store)
+    } else {
+        MediaStore.Images.Media.getContentUri(store)
+    }
+    return ContentUris.withAppendedId(collection, TestData.storeId(id))
+}
+
+/** Shows the other size until this one is loaded, if that is in memory. */
+fun thumbRequest(context: Context, thumb: MediaThumb): ImageRequest = ImageRequest.Builder(context)
+    .data(thumb)
+    .size(thumb.size.px)
+    .placeholderMemoryCacheKey(thumb.copy(size = thumb.size.other).key)
+    .build()
+
+/**
+ * Loads [MediaThumb] and, for the viewer, originals. There is no disk cache, as MediaStore already
+ * has one for thumbnails.
+ */
+fun imageLoader(context: Context): ImageLoader = ImageLoader.Builder(context)
     .components {
         add(ThumbKeyer)
         add(ThumbFetcher.Factory(context.contentResolver))
+        add(if (Build.VERSION.SDK_INT >= 28) AnimatedImageDecoder.Factory() else GifDecoder.Factory())
     }
     .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.2).build() }
     .diskCache(null)
@@ -98,7 +124,8 @@ private class ThumbFetcher(
         val signal = CancellationSignal()
         continuation.invokeOnCancellation { signal.cancel() }
         val size = Size(thumb.size.px, thumb.size.px)
-        continuation.resumeWith(runCatching { resolver.loadThumbnail(uri(thumb.volume), size, signal) })
+        val uri = mediaUri(thumb.volume, thumb.id, thumb.kind)
+        continuation.resumeWith(runCatching { resolver.loadThumbnail(uri, size, signal) })
     }
 
     @Suppress("DEPRECATION")
@@ -132,15 +159,6 @@ private class ThumbFetcher(
         if (isVideo || thumb.quarterTurns == 0) return bitmap
         val turn = Matrix().apply { postRotate(thumb.quarterTurns * 90f) }
         return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, turn, true)
-    }
-
-    private fun uri(volume: String): Uri {
-        val collection = if (thumb.kind == MediaKind.Video) {
-            MediaStore.Video.Media.getContentUri(volume)
-        } else {
-            MediaStore.Images.Media.getContentUri(volume)
-        }
-        return ContentUris.withAppendedId(collection, TestData.storeId(thumb.id))
     }
 
     private companion object {

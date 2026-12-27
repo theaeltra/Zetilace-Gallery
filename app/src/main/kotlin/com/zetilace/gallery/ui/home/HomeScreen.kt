@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -27,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -41,16 +40,20 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zetilace.gallery.R
 import com.zetilace.gallery.ui.components.MessagePane
+import com.zetilace.gallery.ui.components.stableInsets
 import com.zetilace.gallery.ui.icons.ZetilaceIcons
 import com.zetilace.gallery.ui.library.LibraryScreen
 import com.zetilace.gallery.ui.library.LibraryUiState
 import com.zetilace.gallery.ui.library.LibraryViewModel
+import com.zetilace.gallery.ui.library.LibraryViewer
+import com.zetilace.gallery.ui.library.MediaRef
 import com.zetilace.gallery.ui.library.columnOptions
 import com.zetilace.gallery.ui.library.rememberLibraryGridState
 import com.zetilace.gallery.ui.permission.AccessRequester
@@ -89,7 +92,7 @@ fun HomeScreen(
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.Library) }
     val gridState = rememberLibraryGridState()
-    val bottomInset = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
+    val bottomInset = stableInsets.asPaddingValues().calculateBottomPadding()
 
     when (library) {
         LibraryUiState.NeedsAccess -> return PermissionScreen(requester)
@@ -102,10 +105,16 @@ fun HomeScreen(
     }
     BackHandler(enabled = tab != Tab.Library) { tab = Tab.Library }
 
+    var viewed by rememberSaveable { mutableStateOf<MediaRef?>(null) }
+    var isFresh by remember { mutableStateOf(false) }
+
     val content = @Composable { bottomPadding: Dp ->
         when (tab) {
             Tab.Library ->
-                LibraryScreen(library, requester, gridState, bottomPadding, onRetry, onWidthChange)
+                LibraryScreen(library, requester, gridState, bottomPadding, onRetry, onWidthChange) { volume, id ->
+                    isFresh = true
+                    viewed = MediaRef(volume, id)
+                }
             Tab.Albums -> MessagePane(
                 title = stringResource(R.string.albums_title),
                 text = stringResource(R.string.albums_coming),
@@ -113,45 +122,64 @@ fun HomeScreen(
             )
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().background(ZetilaceTheme.colors.background)) {
-        if (maxWidth >= 840.dp) {
-            Row(Modifier.fillMaxSize()) {
-                val start = WindowInsets.safeDrawing.only(WindowInsetsSides.Start)
-                Column(
+    Box(Modifier.fillMaxSize()) {
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .background(ZetilaceTheme.colors.background)
+                .then(if (viewed != null) Modifier.clearAndSetSemantics {} else Modifier),
+        ) {
+            if (maxWidth >= 840.dp) {
+                Row(Modifier.fillMaxSize()) {
+                    val start = stableInsets.only(WindowInsetsSides.Start)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .windowInsetsPadding(
+                                stableInsets.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical),
+                            )
+                            .padding(8.dp)
+                            .selectableGroup(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                    ) {
+                        Tab.entries.forEach { TabButton(it, it == tab) { tab = it } }
+                    }
+                    Box(Modifier.weight(1f).fillMaxHeight().consumeWindowInsets(start)) { content(bottomInset) }
+                }
+            } else {
+                var barHeight by remember { mutableIntStateOf(0) }
+                content(with(LocalDensity.current) { barHeight.toDp() })
+                Row(
                     modifier = Modifier
-                        .fillMaxHeight()
+                        .align(Alignment.BottomCenter)
+                        .onSizeChanged { barHeight = it.height }
                         .windowInsetsPadding(
-                            WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical),
+                            stableInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
                         )
-                        .padding(8.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .clip(BarShape)
+                        .background(ZetilaceTheme.colors.surface.copy(alpha = 0.92f))
+                        .padding(4.dp)
                         .selectableGroup(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Tab.entries.forEach { TabButton(it, it == tab) { tab = it } }
                 }
-                Box(Modifier.weight(1f).fillMaxHeight().consumeWindowInsets(start)) { content(bottomInset) }
-            }
-        } else {
-            var barHeight by remember { mutableIntStateOf(0) }
-            content(with(LocalDensity.current) { barHeight.toDp() })
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .onSizeChanged { barHeight = it.height }
-                    .windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
-                    )
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .clip(BarShape)
-                    .background(ZetilaceTheme.colors.surface.copy(alpha = 0.92f))
-                    .padding(4.dp)
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Tab.entries.forEach { TabButton(it, it == tab) { tab = it } }
             }
         }
+        viewed?.let { opened ->
+            if (library !is LibraryUiState.Content) return@let
+            LibraryViewer(
+                grid = library.grid,
+                gridState = gridState,
+                opened = opened,
+                isFresh = isFresh,
+                onShow = { viewed = it },
+                onClosed = { viewed = null },
+            )
+        }
     }
+    if (library is LibraryUiState.Empty) SideEffect { viewed = null }
 }
 
 @Composable

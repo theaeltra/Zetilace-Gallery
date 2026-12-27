@@ -3,12 +3,10 @@ package com.zetilace.gallery.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -29,7 +27,7 @@ fun MessagePane(title: String, text: String, bottomPadding: Dp, extra: @Composab
             .fillMaxSize()
             .background(ZetilaceTheme.colors.background)
             .windowInsetsPadding(
-                WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
+                stableInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
             )
             .verticalScroll(rememberScrollState())
             .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 16.dp + bottomPadding),

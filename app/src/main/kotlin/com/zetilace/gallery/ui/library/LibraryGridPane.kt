@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Icon
@@ -45,6 +43,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -60,8 +60,8 @@ import androidx.compose.ui.unit.dp
 import com.zetilace.gallery.R
 import com.zetilace.gallery.core.GridRow
 import com.zetilace.gallery.data.MediaAccess
-import com.zetilace.gallery.data.MediaThumb
 import com.zetilace.gallery.data.ThumbSize
+import com.zetilace.gallery.ui.components.stableInsets
 import com.zetilace.gallery.ui.icons.ZetilaceIcons
 import com.zetilace.gallery.ui.permission.AccessNotice
 import com.zetilace.gallery.ui.permission.AccessRequester
@@ -84,6 +84,7 @@ internal fun LibraryGridPane(
     requester: AccessRequester,
     state: LibraryGridState,
     bottomPadding: Dp,
+    onOpen: (volume: String, id: Long) -> Unit,
 ) {
     // Putting the list back in place stops a fling, so new content waits for its end.
     var grid by remember { mutableStateOf(latest) }
@@ -94,7 +95,7 @@ internal fun LibraryGridPane(
     DisposableEffect(state) {
         onDispose { state.scale = 1f }
     }
-    val topInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
+    val topInset = stableInsets.asPaddingValues().calculateTopPadding()
     val labels = rememberDayLabels()
     var isDrawn by remember { mutableStateOf(false) }
     ReportDrawnWhen { isDrawn }
@@ -103,7 +104,8 @@ internal fun LibraryGridPane(
         modifier = Modifier
             .fillMaxSize()
             .background(ZetilaceTheme.colors.background)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+            .windowInsetsPadding(stableInsets.only(WindowInsetsSides.Horizontal))
+            .onGloballyPositioned { state.position = it.positionInRoot() },
     ) {
         val width = constraints.maxWidth
         val level = state.level
@@ -117,7 +119,10 @@ internal fun LibraryGridPane(
         val geometry = remember(grid, level, headerPx, rowPx) {
             GridGeometry(grid.rows[level], grid.sections, headerPx, rowPx)
         }
-        SideEffect { state.show(grid, level, geometry) }
+        SideEffect {
+            state.gapPx = gapPx
+            state.show(grid, level, geometry)
+        }
 
         val scope = rememberCoroutineScope()
         val haptics = LocalHapticFeedback.current
@@ -188,6 +193,7 @@ internal fun LibraryGridPane(
                             day = label,
                             isSkimming = { state.isSkimming },
                             onSettled = { isDrawn = true },
+                            onOpen = onOpen,
                         )
                     }
                 }
@@ -260,22 +266,23 @@ private fun PhotoRow(
     day: String?,
     isSkimming: () -> Boolean,
     onSettled: () -> Unit,
+    onOpen: (volume: String, id: Long) -> Unit,
 ) {
     val size = ThumbSize.forCell(rowPx)
     Layout(
         content = {
             for (item in row.start until row.start + row.count) {
                 val thumb = remember(grid, item, size) {
-                    MediaThumb(
-                        volume = grid.volumes[grid.items.volume(item)],
-                        id = grid.items.id(item),
-                        kind = grid.items.kind(item),
-                        modifiedS = grid.items.modifiedS(item),
-                        quarterTurns = grid.items.quarterTurns(item),
-                        size = size,
-                    )
+                    grid.thumb(item, size)
                 }
-                PhotoCell(thumb, grid.items.durationMs(item), day, isSkimming, onSettled)
+                PhotoCell(
+                    thumb = thumb,
+                    durationMs = grid.items.durationMs(item),
+                    day = day,
+                    isSkimming = isSkimming,
+                    onSettled = onSettled,
+                    onOpen = { onOpen(thumb.volume, thumb.id) },
+                )
             }
         },
         modifier = Modifier.fillMaxWidth(),

@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.roundToInt
@@ -34,6 +35,10 @@ class LibraryGridState internal constructor(
         internal set
     var origin by mutableStateOf(TransformOrigin.Center)
         private set
+
+    /** Of the grid within the window. */
+    internal var position = Offset.Zero
+    internal var gapPx = 0
 
     private var shown: Shown? = null
     private var pinched: Pinched? = null
@@ -108,6 +113,44 @@ class LibraryGridState internal constructor(
 
     /** The title comes before the first row. */
     internal fun scrollTo(row: Int, offset: Int) = list.requestScrollToItem(row + 1, offset)
+
+    /** Where a photo is within the window. Null if it is out of view. */
+    internal fun boundsOf(volume: String, id: Long, isRtl: Boolean): Rect? {
+        val shown = shown ?: return null
+        val item = shown.grid.indexOf(volume, id)
+        if (item < 0) return null
+        val row = shown.geometry.rowOf(item)
+        val layout = list.layoutInfo
+        val info = layout.visibleItemsInfo.firstOrNull { it.index == row + 1 } ?: return null
+        val rowPx = shown.geometry.rowPx
+        val top = info.offset - layout.viewportStartOffset
+        if (top + rowPx <= 0 || top >= layout.viewportSize.height) return null
+
+        val columns = shown.grid.columnOptions[shown.level]
+        val column = item - shown.geometry.firstItem(row)
+        val width = layout.viewportSize.width
+        val start = column * (width + gapPx) / columns
+        val end = (column + 1) * (width + gapPx) / columns - gapPx
+        return Rect(
+            left = (if (isRtl) width - end else start).toFloat(),
+            top = top.toFloat(),
+            right = (if (isRtl) width - start else end).toFloat(),
+            bottom = (top + rowPx - gapPx).toFloat(),
+        ).translate(position)
+    }
+
+    /** Scrolls to a photo unless it is completely in view, less [topPx] at the top. */
+    internal fun reveal(volume: String, id: Long, topPx: Int) {
+        val shown = shown ?: return
+        val item = shown.grid.indexOf(volume, id)
+        if (item < 0) return
+        val row = shown.geometry.rowOf(item)
+        val layout = list.layoutInfo
+        val end = layout.viewportEndOffset - layout.afterContentPadding
+        val info = layout.visibleItemsInfo.firstOrNull { it.index == row + 1 }
+        if (info != null && info.offset >= topPx && info.offset + info.size <= end) return
+        scrollTo(row, -(end - shown.geometry.rowPx).coerceAtLeast(0) / 2)
+    }
 
     internal fun startPinch(center: Offset, size: IntSize) {
         val shown = shown ?: return
