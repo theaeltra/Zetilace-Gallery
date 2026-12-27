@@ -18,8 +18,8 @@ class MainActivity : ComponentActivity() {
     private val container by lazy { (application as GalleryApp).container }
     private val models = lazy {
         viewModelFactory {
-            initializer { LibraryViewModel(container.media, createSavedStateHandle()) }
-            initializer { AlbumsViewModel(container.media, container.albums) }
+            initializer { LibraryViewModel(container.media, container.settings, createSavedStateHandle()) }
+            initializer { AlbumsViewModel(container.media, container.albums, container.settings) }
             initializer { FilesViewModel(container.media, container.jobs, container.albums, container.cardAccess) }
         }
     }
@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            ZetilaceTheme { HomeScreen(library, albums, files) }
+            ZetilaceTheme { HomeScreen(library, albums, files, container.settings) }
         }
     }
 

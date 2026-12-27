@@ -15,7 +15,7 @@ class LibraryViewTest {
     /** The same bytes are produced by a test in `wire.rs`. */
     @Test
     fun `item layout matches Rust`() {
-        val bytes = "040302010000000000f153650000000000000000dc0500000000000000000103".hexToByteArray()
+        val bytes = "040302010000000000f153650000000000000000dc0500000000000000000107".hexToByteArray()
         val items = MediaItems(ByteBuffer.wrap(bytes), 1)
         assertEquals(0x01020304L, items.id(0))
         assertEquals(1_700_000_000L, items.modifiedS(0))
@@ -25,6 +25,7 @@ class LibraryViewTest {
         assertEquals(0, items.volume(0))
         assertEquals(MediaKind.Video, items.kind(0))
         assertEquals(3, items.quarterTurns(0))
+        assertTrue(items.isFavorite(0))
     }
 
     @Test

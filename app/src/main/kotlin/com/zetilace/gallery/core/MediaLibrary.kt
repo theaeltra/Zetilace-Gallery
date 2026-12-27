@@ -4,8 +4,11 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** The media index. It lives as long as the process. Blocking, so keep it off the main thread. */
-internal class MediaLibrary(cache: File) {
+/**
+ * The media index. It lives as long as the process. Blocking, so keep it off the main thread. Without [user], there
+ * are no favorites and no hidden folders.
+ */
+internal class MediaLibrary(cache: File, private val user: UserData? = null) {
     private val handle = NativeCore.nativeLibraryOpen(cache.path.encodeToByteArray())
 
     /** Increases whenever the media changes. */
@@ -26,7 +29,11 @@ internal class MediaLibrary(cache: File) {
 
     fun sync(): LibrarySync = LibrarySync(handle)
 
-    fun view(query: LibraryQuery): LibraryView = LibraryView.open(handle, query)
+    fun view(query: LibraryQuery): LibraryView = LibraryView.open(handle, user?.handle ?: 0, query)
+
+    /** Throws if this cannot be saved. */
+    fun setFavorites(user: UserData, volume: String, ids: LongArray, on: Boolean) =
+        NativeCore.nativeUserFavorites(user.handle, handle, volume.encodeToByteArray(), ids, on)
 
     fun albums(): AlbumList = readAlbums(NativeCore.nativeAlbums(handle))
 

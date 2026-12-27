@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -58,6 +59,7 @@ internal fun PhotoCell(
     thumb: MediaThumb,
     durationMs: Int,
     day: String?,
+    isFavorite: Boolean,
     isSkimming: () -> Boolean,
     isSelecting: Boolean,
     isSelected: Boolean,
@@ -91,13 +93,14 @@ internal fun PhotoCell(
         MediaKind.Animation -> kind
     }
     val selectLabel = stringResource(R.string.select)
+    val favorite = if (isFavorite) stringResource(R.string.favorite) else null
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(ZetilaceTheme.colors.surfaceSubtle)
             .clearAndSetSemantics {
                 role = Role.Image
-                contentDescription = listOfNotNull(kind, badge.takeIf { it != kind }, day).joinToString()
+                contentDescription = listOfNotNull(kind, badge.takeIf { it != kind }, day, favorite).joinToString()
                 if (isSelecting) selected = isSelected
                 onClick {
                     onClick()
@@ -132,19 +135,27 @@ internal fun PhotoCell(
                     contentScale = ContentScale.Crop,
                 )
             }
-            if (badge != null) {
-                Text(
-                    text = badge,
+            if (badge != null || isFavorite) {
+                Row(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .background(BadgeScrim)
                         .padding(start = 4.dp, top = 12.dp, end = 6.dp, bottom = 3.dp),
-                    style = ZetilaceTheme.typography.caption,
-                    color = OnPhoto,
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (isFavorite) {
+                        Icon(ZetilaceIcons.HeartFilled, contentDescription = null, Modifier.size(16.dp), tint = OnPhoto)
+                    }
+                    Text(
+                        text = badge.orEmpty(),
+                        modifier = Modifier.weight(1f),
+                        style = ZetilaceTheme.typography.caption,
+                        color = OnPhoto,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                    )
+                }
             }
         }
         if (isSelecting) SelectionMark(isSelected, Modifier.align(Alignment.TopEnd).padding(6.dp))

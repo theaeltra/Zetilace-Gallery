@@ -1,57 +1,29 @@
 //! `index.zgi`, a cache of the last snapshot. It can always be rebuilt from MediaStore.
 //!
-//! Header: magic, format version, payload length, payload checksum. Everything is little-endian.
-//! Any change to the layout must increase `VERSION`.
+//! Any change to the layout must increase the version in `FORMAT`.
 
-use std::fs::{self, File};
-use std::io::{self, Read, Write};
 use std::path::Path;
 
 use crate::bytes::Reader;
-use crate::checksum::checksum;
+use crate::container::{Format, put_len, put_str};
 use crate::error::{IndexError, Result};
 use crate::model::Kind;
 use crate::snapshot::{Folder, Snapshot, Volume};
 
-const MAGIC: [u8; 4] = *b"ZGIX";
-const VERSION: u32 = 1;
-const HEADER_LEN: usize = 24;
+const FORMAT: Format = Format {
+    magic: *b"ZGIX",
+    version: 1,
+};
 /// Bytes per item: seven wide columns, flags, kind, folder and name end.
 const ITEM_LEN: usize = 8 * 4 + 4 * 3 + 2 + 1 + 4 + 4;
 
 pub fn save(snapshot: &Snapshot, path: &Path) -> Result<()> {
-    let payload = encode(snapshot)?;
-    let temp = path.with_extension("tmp");
-    let write = || -> io::Result<()> {
-        let mut file = File::create(&temp)?;
-        file.write_all(&MAGIC)?;
-        file.write_all(&VERSION.to_le_bytes())?;
-        file.write_all(&(payload.len() as u64).to_le_bytes())?;
-        file.write_all(&checksum(&payload).to_le_bytes())?;
-        file.write_all(&payload)?;
-        file.sync_all()?;
-        fs::rename(&temp, path)
-    };
-    write().map_err(|source| {
-        let _ = fs::remove_file(&temp);
-        IndexError::Io {
-            op: "write index",
-            source,
-        }
-    })
+    FORMAT.save(path, &encode(snapshot)?)
 }
 
 /// Returns `None` if there is no index file yet.
 pub fn load(path: &Path) -> Result<Option<Snapshot>> {
-    let mut data = Vec::new();
-    match File::open(path).and_then(|mut file| file.read_to_end(&mut data)) {
-        Ok(_) => decode(&data).map(Some),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(source) => Err(IndexError::Io {
-            op: "read index",
-            source,
-        }),
-    }
+    Format::read(path)?.map(|data| decode(&data)).transpose()
 }
 
 fn encode(snapshot: &Snapshot) -> Result<Vec<u8>> {
@@ -92,23 +64,7 @@ fn encode(snapshot: &Snapshot) -> Result<Vec<u8>> {
 }
 
 fn decode(data: &[u8]) -> Result<Snapshot> {
-    let truncated = IndexError::Corrupt("truncated header");
-    let (header, payload) = data.split_at_checked(HEADER_LEN).ok_or(truncated)?;
-    let mut header = Reader::new(header);
-    if header.take(MAGIC.len()) != Some(&MAGIC) {
-        return Err(IndexError::Corrupt("wrong magic"));
-    }
-    let version = header.u32().unwrap_or_default();
-    if version != VERSION {
-        return Err(IndexError::UnsupportedVersion(version));
-    }
-    if header.u64() != Some(payload.len() as u64) {
-        return Err(IndexError::Corrupt("wrong length"));
-    }
-    if header.u64() != Some(checksum(payload)) {
-        return Err(IndexError::Corrupt("wrong checksum"));
-    }
-    read_payload(payload).ok_or(IndexError::Corrupt("inconsistent data"))
+    read_payload(FORMAT.payload(data)?).ok_or(IndexError::Corrupt("inconsistent data"))
 }
 
 /// The checksum catches damage, but every bound is still verified so that no file content can
@@ -204,35 +160,15 @@ fn column<const N: usize, T>(data: &[u8], read: fn([u8; N]) -> T) -> Vec<T> {
     chunks.iter().map(|chunk| read(*chunk)).collect()
 }
 
-fn put_len(out: &mut Vec<u8>, len: usize) -> Result<()> {
-    let len = u32::try_from(len).map_err(|_| IndexError::TooMany("entries"))?;
-    out.extend(len.to_le_bytes());
-    Ok(())
-}
-
-fn put_str(out: &mut Vec<u8>, value: &str) -> Result<()> {
-    let len = u16::try_from(value.len()).map_err(|_| IndexError::TooMany("path bytes"))?;
-    out.extend(len.to_le_bytes());
-    out.extend(value.as_bytes());
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
     use crate::testing::{Random, sample};
 
     fn bytes(snapshot: &Snapshot) -> Vec<u8> {
-        with_header(&encode(snapshot).unwrap())
-    }
-
-    fn with_header(payload: &[u8]) -> Vec<u8> {
-        let mut out = MAGIC.to_vec();
-        out.extend(VERSION.to_le_bytes());
-        out.extend((payload.len() as u64).to_le_bytes());
-        out.extend(checksum(payload).to_le_bytes());
-        out.extend(payload);
-        out
+        FORMAT.file(&encode(snapshot).unwrap())
     }
 
     #[test]
@@ -273,7 +209,7 @@ mod tests {
                 let at = random.below(damaged.len());
                 damaged[at] = random.next() as u8;
             }
-            if let Ok(snapshot) = decode(&with_header(&damaged)) {
+            if let Ok(snapshot) = decode(&FORMAT.file(&damaged)) {
                 for index in 0..snapshot.len() {
                     snapshot.path(index);
                 }

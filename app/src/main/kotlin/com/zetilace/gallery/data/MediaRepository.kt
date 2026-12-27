@@ -10,10 +10,13 @@ import android.provider.MediaStore
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.zetilace.gallery.core.AlbumList
+import com.zetilace.gallery.core.FolderMarks
+import com.zetilace.gallery.core.FolderRef
 import com.zetilace.gallery.core.LibraryQuery
 import com.zetilace.gallery.core.LibraryView
 import com.zetilace.gallery.core.MediaLibrary
 import com.zetilace.gallery.core.NativeCore
+import com.zetilace.gallery.core.UserData
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
@@ -25,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -53,7 +57,15 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
     /** Mounted volumes, as of the last sync. */
     val volumes: StateFlow<List<MediaVolume>> = _volumes.asStateFlow()
 
+    private val _marks = MutableStateFlow(0)
+
+    /** Changes with favorites, pinned and hidden folders. */
+    val marks: StateFlow<Int> = _marks.asStateFlow()
+
     private val library = CompletableDeferred<MediaLibrary>()
+
+    /** Set before [library]. Null if it cannot be read, in which case nothing is overwritten either. */
+    private var user: UserData? = null
     private val requests = Channel<Unit>(Channel.CONFLATED)
     private val isFullSyncWanted = AtomicBoolean()
     private var started = false
@@ -115,6 +127,53 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
         ids.flatMap { (volume, items) -> library.paths(volume, items).filterNotNull() }
     }
 
+    suspend fun folderMarks(): FolderMarks = withContext(Dispatchers.IO) {
+        library.await()
+        user?.folders() ?: FolderMarks.None
+    }
+
+    /** [ids] holds item ids by volume. This and the functions below return false if the change cannot be saved. */
+    suspend fun setFavorites(ids: Map<String, LongArray>, on: Boolean): Boolean = mark { library, user ->
+        for ((volume, items) in ids) library.setFavorites(user, volume, items, on)
+    }
+
+    suspend fun setPinned(folder: FolderRef, on: Boolean): Boolean = mark { _, user -> user.setPinned(folder, on) }
+
+    suspend fun setHidden(folder: FolderRef, on: Boolean): Boolean = mark { _, user -> user.setHidden(folder, on) }
+
+    /** [moves] holds old and new absolute paths. */
+    internal suspend fun filesMoved(moves: List<Pair<String, String>>): Boolean = mark { _, user ->
+        val volumes = mediaVolumes(context)
+        val places = moves.mapNotNull { (from, to) ->
+            placeOf(from, volumes)?.let { old -> placeOf(to, volumes)?.let { old to it } }
+        }
+        if (places.isNotEmpty()) user.filesMoved(places)
+    }
+
+    internal suspend fun folderRenamed(old: FolderRef, new: FolderRef): Boolean =
+        mark { _, user -> user.folderRenamed(old, new) }
+
+    private suspend fun mark(change: (MediaLibrary, UserData) -> Unit): Boolean = withContext(Dispatchers.IO) {
+        val library = library.await()
+        val user = user ?: return@withContext false
+        try {
+            change(library, user)
+            true
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "Could not save what the user decided", e)
+            false
+        } finally {
+            _marks.update { it + 1 }
+        }
+    }
+
+    private fun openUserData(file: File): UserData? = try {
+        UserData(file)
+    } catch (e: RuntimeException) {
+        Log.e(TAG, "Could not read what the user decided", e)
+        null
+    }
+
     private suspend fun keepInSync() {
         try {
             NativeCore.load()
@@ -124,7 +183,8 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
             return
         }
         if (TestData.isOn(context)) return showTestData()
-        val library = MediaLibrary(File(context.filesDir, "index.zgi"))
+        user = openUserData(File(context.filesDir, "user.zgu"))
+        val library = MediaLibrary(File(context.filesDir, "index.zgi"), user)
         this.library.complete(library)
         val sync = MediaStoreSync(context, library)
         var status = SyncStatus.Running

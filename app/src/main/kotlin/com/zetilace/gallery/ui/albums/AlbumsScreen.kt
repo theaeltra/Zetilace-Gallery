@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
@@ -34,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -64,6 +66,7 @@ internal fun AlbumsScreen(
     content: AlbumsContent?,
     state: LazyGridState,
     bottomPadding: Dp,
+    actions: @Composable RowScope.() -> Unit,
     onNewFolder: () -> Unit,
     onOpen: (FolderRef) -> Unit,
 ) {
@@ -89,6 +92,7 @@ internal fun AlbumsScreen(
             item(key = "title", span = { wide }, contentType = "title") {
                 ScreenTitle(stringResource(R.string.albums_title), start = 8.dp) {
                     if (content != null) BarButton(ZetilaceIcons.Add, R.string.folder_new, onNewFolder)
+                    actions()
                 }
             }
             if (content == null) {
@@ -162,23 +166,36 @@ internal fun StorageHeader(storage: Storage, modifier: Modifier = Modifier) {
 @Composable
 private fun AlbumCell(album: AlbumEntry, onOpen: () -> Unit) {
     val count = countText(R.plurals.media_count, album.count)
+    val marks = listOfNotNull(
+        if (album.isPinned) stringResource(R.string.album_pinned) else null,
+        if (album.isHidden) stringResource(R.string.album_hidden) else null,
+    )
+    val description = (listOf(album.name, count) + marks).joinToString()
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(CoverShape)
             .clickable(onClick = onOpen)
-            .semantics(mergeDescendants = true) { contentDescription = "${album.name}, $count" }
+            .semantics(mergeDescendants = true) { contentDescription = description }
             .padding(8.dp),
     ) {
         AlbumCover(album.cover, Modifier.fillMaxWidth().aspectRatio(1f).clip(CoverShape))
-        Text(
-            text = album.name,
+        Row(
             modifier = Modifier.padding(top = 8.dp),
-            style = ZetilaceTheme.typography.body,
-            color = ZetilaceTheme.colors.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = album.name,
+                modifier = Modifier.weight(1f, fill = false),
+                style = ZetilaceTheme.typography.body,
+                color = ZetilaceTheme.colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (album.isPinned) MarkIcon(ZetilaceIcons.Pin)
+            if (album.isHidden) MarkIcon(ZetilaceIcons.Hidden)
+        }
         Text(
             text = count,
             style = ZetilaceTheme.typography.caption,
@@ -186,6 +203,11 @@ private fun AlbumCell(album: AlbumEntry, onOpen: () -> Unit) {
             maxLines = 1,
         )
     }
+}
+
+@Composable
+private fun MarkIcon(icon: ImageVector) {
+    Icon(icon, contentDescription = null, Modifier.size(16.dp), tint = ZetilaceTheme.colors.textSecondary)
 }
 
 /** A folder icon if there is no [cover], or if it cannot be shown. */

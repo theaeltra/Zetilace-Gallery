@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use zg_core::testing::sample;
-use zg_core::{Filter, Library, Query, SortBy, TimeZone, View};
+use zg_core::{Filter, Library, Query, SortBy, TimeZone, UserData, View};
 
 fn best_ms<T>(mut work: impl FnMut() -> T) -> f64 {
     let times = (0..10).map(|_| {
@@ -28,6 +28,7 @@ fn main() -> zg_core::Result<()> {
             "  load       {:6.1} ms",
             best_ms(|| Library::open(path.clone()))
         );
+        let user = UserData::default();
         for sort_by in [SortBy::Taken, SortBy::Name, SortBy::Size] {
             let query = Query {
                 sort_by,
@@ -35,7 +36,7 @@ fn main() -> zg_core::Result<()> {
                 filter: Filter::All,
                 folder: None,
             };
-            let time = best_ms(|| View::new(snapshot.clone(), query, &zone).rows(4));
+            let time = best_ms(|| View::new(snapshot.clone(), query, &zone, &user).rows(4));
             println!("  {:10} {time:6.1} ms", format!("{sort_by:?}"));
         }
     }

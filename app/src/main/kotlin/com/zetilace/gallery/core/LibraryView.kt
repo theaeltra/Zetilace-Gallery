@@ -10,14 +10,14 @@ import java.time.ZoneId
 enum class SortBy { Taken, Modified, Name, Size }
 
 /** Order matches `nativeViewOpen`. */
-enum class MediaFilter { All, Photos, Videos }
+enum class MediaFilter { All, Photos, Videos, Favorites }
 
-/** A folder by its path relative to the volume. The root of the volume has an empty path. */
+/** A folder or file by its path relative to the volume. The root of the volume has an empty path. */
 data class FolderRef(val volume: String, val path: String) : Serializable {
     val name: String get() = path.substringAfterLast('/')
 }
 
-/** Without a [folder], everything is shown. */
+/** Without a [folder], everything outside of hidden folders is shown. */
 data class LibraryQuery(
     val sortBy: SortBy = SortBy.Taken,
     val descending: Boolean = true,
@@ -37,11 +37,13 @@ class MediaItems internal constructor(buffer: ByteBuffer, val size: Int) {
     fun folder(at: Int): Int = data.getInt(at * LENGTH + 24)
     fun volume(at: Int): Int = data.getShort(at * LENGTH + 28).toInt() and 0xFFFF
     fun kind(at: Int): MediaKind = MediaKind.entries[data.get(at * LENGTH + 30).toInt()]
-    fun quarterTurns(at: Int): Int = data.get(at * LENGTH + 31).toInt()
+    fun quarterTurns(at: Int): Int = data.get(at * LENGTH + 31).toInt() and 3
+    fun isFavorite(at: Int): Boolean = data.get(at * LENGTH + 31).toInt() and FAVORITE != 0
     internal fun snapshotIndex(at: Int): Int = data.getInt(at * LENGTH + 16)
 
     internal companion object {
         const val LENGTH = 32
+        private const val FAVORITE = 4
     }
 }
 
@@ -98,9 +100,10 @@ class LibraryView private constructor(private val handle: Long) : AutoCloseable 
     override fun close() = NativeCore.nativeViewClose(handle)
 
     internal companion object {
-        fun open(library: Long, query: LibraryQuery): LibraryView = LibraryView(
+        fun open(library: Long, user: Long, query: LibraryQuery): LibraryView = LibraryView(
             NativeCore.nativeViewOpen(
                 library,
+                user,
                 query.sortBy.ordinal,
                 query.descending,
                 query.filter.ordinal,

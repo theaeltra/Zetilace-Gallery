@@ -3,7 +3,6 @@ package com.zetilace.gallery.ui.viewer
 import android.content.ContentResolver
 import android.net.Uri
 import android.text.format.DateUtils
-import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,18 +17,16 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.Slider
@@ -41,11 +38,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,6 +71,8 @@ import com.zetilace.gallery.data.setAsWallpaper
 import com.zetilace.gallery.data.shareMedia
 import com.zetilace.gallery.data.thumbRequest
 import com.zetilace.gallery.ui.components.BarButton
+import com.zetilace.gallery.ui.components.MenuItem
+import com.zetilace.gallery.ui.components.MoreMenu
 import com.zetilace.gallery.ui.components.stableInsets
 import com.zetilace.gallery.ui.icons.ZetilaceIcons
 import com.zetilace.gallery.ui.library.formatDuration
@@ -104,8 +101,10 @@ internal fun ViewerControls(
     state: ViewerState,
     video: VideoState,
     onFiles: ((FileAction) -> Unit)?,
+    onFavorite: ((Boolean) -> Unit)?,
     onClose: () -> Unit,
 ) {
+    val page = state.pager.currentPage.coerceIn(0, items.size - 1)
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = state.alpha(size.height).coerceIn(0f, 1f) }) {
         AnimatedVisibility(
             visible = state.showsControls,
@@ -113,7 +112,6 @@ internal fun ViewerControls(
             enter = fadeIn(),
             exit = fadeOut(),
         ) {
-            val page = state.pager.currentPage.coerceIn(0, items.size - 1)
             TopBar(item, state, state.pages[items.key(page)], onFiles, onClose)
         }
         AnimatedVisibility(
@@ -122,7 +120,7 @@ internal fun ViewerControls(
             enter = fadeIn(),
             exit = fadeOut(),
         ) {
-            BottomBar(items, item, state, video)
+            BottomBar(items, item, state, video, items.isFavorite(page), onFavorite)
         }
     }
 }
@@ -180,39 +178,38 @@ private fun TopBar(
                 )
             }
         }
-        Box(Modifier.size(48.dp)) {
-            // Android does not allow passing on a plain path.
-            val canPassOn = !item.uri.isFile
-            val canZoom = page?.canZoom == true
-            if (!canPassOn && !canZoom) return@Box
-            var isOpen by remember { mutableStateOf(false) }
-            BarButton(ZetilaceIcons.More, R.string.viewer_more) { isOpen = true }
-            DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
+        // Android does not allow passing on a plain path.
+        val canPassOn = !item.uri.isFile
+        val canZoom = page?.canZoom == true
+        if (!canPassOn && !canZoom) {
+            Spacer(Modifier.size(48.dp))
+        } else {
+            MoreMenu { close ->
                 if (page != null && canZoom) {
                     MenuItem(if (page.zoom.isZoomed) R.string.viewer_zoom_out else R.string.viewer_zoom_in) {
-                        isOpen = false
+                        close()
                         page.toggleZoom(scope)
                     }
                 }
                 if (onFiles != null) {
                     MenuItem(R.string.viewer_copy) {
-                        isOpen = false
+                        close()
                         onFiles(FileAction.Copy)
                     }
                     MenuItem(R.string.viewer_move) {
-                        isOpen = false
+                        close()
                         onFiles(FileAction.Move)
                     }
                 }
                 if (canPassOn) {
                     MenuItem(R.string.viewer_open_with) {
-                        isOpen = false
+                        close()
                         scope.launch { openMediaWith(context, item.uri, item.kind) }
                     }
                 }
                 if (canPassOn && item.kind != MediaKind.Video) {
                     MenuItem(R.string.viewer_wallpaper) {
-                        isOpen = false
+                        close()
                         scope.launch { setAsWallpaper(context, item.uri, item.kind) }
                     }
                 }
@@ -222,7 +219,14 @@ private fun TopBar(
 }
 
 @Composable
-private fun BottomBar(items: ViewerItems, item: ViewerItem, state: ViewerState, video: VideoState) {
+private fun BottomBar(
+    items: ViewerItems,
+    item: ViewerItem,
+    state: ViewerState,
+    video: VideoState,
+    isFavorite: Boolean,
+    onFavorite: ((Boolean) -> Unit)?,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     Column(Modifier.bar(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)) {
@@ -236,6 +240,15 @@ private fun BottomBar(items: ViewerItems, item: ViewerItem, state: ViewerState, 
             if (!item.uri.isFile) {
                 BarButton(ZetilaceIcons.Share, R.string.viewer_share) {
                     scope.launch { shareMedia(context, item.uri, item.kind) }
+                }
+            }
+            if (onFavorite != null) {
+                IconToggleButton(checked = isFavorite, onCheckedChange = onFavorite, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        imageVector = if (isFavorite) ZetilaceIcons.HeartFilled else ZetilaceIcons.Heart,
+                        contentDescription = stringResource(R.string.favorite),
+                        tint = if (isFavorite) ZetilaceTheme.colors.accent else ZetilaceTheme.colors.textPrimary,
+                    )
                 }
             }
             if (item.kind == MediaKind.Video) VideoButtons(video)
@@ -389,21 +402,6 @@ private fun StripCell(item: ViewerItem, isCurrent: Boolean, onClick: () -> Unit)
             .clickable(onClick = onClick)
             .padding(if (isCurrent) 2.dp else 0.dp),
         contentScale = ContentScale.Crop,
-    )
-}
-
-@Composable
-private fun MenuItem(@StringRes label: Int, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = {
-            Text(
-                text = stringResource(label),
-                style = ZetilaceTheme.typography.body,
-                color = ZetilaceTheme.colors.textPrimary,
-            )
-        },
-        onClick = onClick,
-        modifier = Modifier.heightIn(min = 48.dp),
     )
 }
 

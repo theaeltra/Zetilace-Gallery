@@ -174,4 +174,31 @@
     <string name="reason_storage_gone">The storage was removed.</string>
     <string name="reason_damaged">The copy was damaged, so the original was kept.</string>
     <string name="reason_busy">Files are being copied or moved. Try again after that.</string>
+
+    <string name="favorite">Favorite</string>
+    <string name="favorite_add">Add to favorites</string>
+    <string name="favorite_remove">Remove from favorites</string>
+    <string name="mark_failed">This could not be saved. Try again later.</string>
+    <string name="filter_title">Show</string>
+    <string name="filter_all">Everything</string>
+    <string name="filter_photos">Photos</string>
+    <string name="filter_videos">Videos</string>
+    <string name="filter_favorites">Favorites</string>
+    <string name="filter_empty">Nothing to show here. Choose “Everything” in the menu to see all media.</string>
+    <string name="sort_title">Sort by</string>
+    <string name="sort_taken">Date taken</string>
+    <string name="sort_modified">Date changed</string>
+    <string name="sort_name">Name</string>
+    <string name="sort_size">Size</string>
+    <string name="sort_oldest_first">Oldest first</string>
+    <string name="sort_z_to_a">From Z to A</string>
+    <string name="sort_smallest_first">Smallest first</string>
+    <string name="sort_newest">Newest media</string>
+    <string name="sort_count">Number of items</string>
+    <string name="album_pin">Pin to the top</string>
+    <string name="album_unpin">Unpin</string>
+    <string name="album_hide">Hide from library</string>
+    <string name="album_unhide">Show in library</string>
+    <string name="album_pinned">Pinned</string>
+    <string name="album_hidden">Hidden from library</string>
 </resources>

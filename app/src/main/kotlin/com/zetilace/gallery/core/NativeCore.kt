@@ -2,7 +2,7 @@ package com.zetilace.gallery.core
 
 import java.nio.ByteBuffer
 
-/** Raw functions of `libzetilace.so`. Use [MediaLibrary], [LibrarySync], [LibraryView] and [FileOps] instead. */
+/** Raw functions of `libzetilace.so`. See [MediaLibrary], [UserData] and [FileOps] for how to use them. */
 internal object NativeCore {
     /** Loads the native library. Throws [UnsatisfiedLinkError] if the APK has none for this device. */
     fun load() {
@@ -19,6 +19,19 @@ internal object NativeCore {
     @JvmStatic external fun nativeLibrarySave(library: Long)
     @JvmStatic external fun nativeAlbums(library: Long): ByteArray
     @JvmStatic external fun nativePaths(library: Long, volume: ByteArray, ids: LongArray): ByteArray
+
+    @JvmStatic external fun nativeUserOpen(path: ByteArray): Long
+    @JvmStatic external fun nativeUserFavorites(
+        user: Long,
+        library: Long,
+        volume: ByteArray,
+        ids: LongArray,
+        on: Boolean,
+    )
+    @JvmStatic external fun nativeUserFolder(user: Long, mark: Int, volume: ByteArray, folder: ByteArray, on: Boolean)
+    @JvmStatic external fun nativeUserFolders(user: Long): ByteArray
+    @JvmStatic external fun nativeUserMoved(user: Long, moves: ByteArray)
+    @JvmStatic external fun nativeUserFolderRenamed(user: Long, volume: ByteArray, old: ByteArray, new: ByteArray)
 
     @JvmStatic external fun nativeSyncBegin(): Long
     @JvmStatic external fun nativeSyncVolume(sync: Long, name: ByteArray, root: ByteArray): Int
@@ -37,6 +50,7 @@ internal object NativeCore {
 
     @JvmStatic external fun nativeViewOpen(
         library: Long,
+        user: Long,
         sortBy: Int,
         descending: Boolean,
         filter: Int,

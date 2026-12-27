@@ -61,14 +61,21 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zetilace.gallery.R
 import com.zetilace.gallery.core.FileAction
+import com.zetilace.gallery.core.MediaFilter
+import com.zetilace.gallery.core.SortBy
+import com.zetilace.gallery.data.AlbumOrder
 import com.zetilace.gallery.data.MediaAccess
 import com.zetilace.gallery.data.SHARE_LIMIT
+import com.zetilace.gallery.data.Settings
+import com.zetilace.gallery.data.SettingsStore
 import com.zetilace.gallery.data.canRename
 import com.zetilace.gallery.data.shareMedia
 import com.zetilace.gallery.ui.albums.AlbumsScreen
 import com.zetilace.gallery.ui.albums.AlbumsViewModel
-import com.zetilace.gallery.ui.components.BarButton
+import com.zetilace.gallery.ui.components.MenuItem
+import com.zetilace.gallery.ui.components.MenuTitle
 import com.zetilace.gallery.ui.components.MessagePane
+import com.zetilace.gallery.ui.components.MoreMenu
 import com.zetilace.gallery.ui.components.stableInsets
 import com.zetilace.gallery.ui.files.CardDialog
 import com.zetilace.gallery.ui.files.ConflictDialog
@@ -79,6 +86,7 @@ import com.zetilace.gallery.ui.files.FolderDialog
 import com.zetilace.gallery.ui.files.JobCards
 import com.zetilace.gallery.ui.files.ProblemDialog
 import com.zetilace.gallery.ui.icons.ZetilaceIcons
+import com.zetilace.gallery.ui.library.GridMenu
 import com.zetilace.gallery.ui.library.LibraryScreen
 import com.zetilace.gallery.ui.library.LibraryUiState
 import com.zetilace.gallery.ui.library.LibraryViewModel
@@ -101,7 +109,10 @@ private val BarShape = RoundedCornerShape(28.dp)
 private val ButtonShape = RoundedCornerShape(24.dp)
 
 @Composable
-fun HomeScreen(library: LibraryViewModel, albums: AlbumsViewModel, files: FilesViewModel) {
+fun HomeScreen(library: LibraryViewModel, albums: AlbumsViewModel, files: FilesViewModel, store: SettingsStore) {
+    val settings by store.settings.collectAsStateWithLifecycle()
+    val filter by library.filter.collectAsStateWithLifecycle()
+    val albumFilter by library.albumFilter.collectAsStateWithLifecycle()
     val libraryState by library.state.collectAsStateWithLifecycle()
     val album by library.album.collectAsStateWithLifecycle()
     val albumsContent by albums.content.collectAsStateWithLifecycle()
@@ -162,6 +173,14 @@ fun HomeScreen(library: LibraryViewModel, albums: AlbumsViewModel, files: FilesV
     }
     val setWidth = { width: Float -> library.setColumnOptions(columnOptions(width)) }
 
+    SaveFailure(library)
+
+    val chosen = settings ?: Settings()
+    val sort = { sortBy: SortBy, isDescending: Boolean ->
+        store.change { it.copy(sortBy = sortBy, isDescending = isDescending) }
+    }
+    val nothingFiltered = stringResource(R.string.filter_empty)
+
     val content = @Composable { bottomPadding: Dp ->
         val opened = album
         if (tab == Tab.Library) {
@@ -173,13 +192,21 @@ fun HomeScreen(library: LibraryViewModel, albums: AlbumsViewModel, files: FilesV
                 bottomPadding = bottomPadding,
                 onRetry = library::retry,
                 onWidthChange = setWidth,
+                onFavorite = library::setFavorites,
                 onOpen = open,
+                emptyText = if (filter == MediaFilter.All) stringResource(R.string.library_empty) else nothingFiltered,
+                actions = {
+                    GridMenu(filter, chosen, library::setFilter, sort)
+                },
             )
         } else if (opened == null || albumGrid == null) {
             AlbumsScreen(
                 content = albumsContent,
                 state = albumList,
                 bottomPadding = bottomPadding,
+                actions = {
+                    AlbumsMenu(chosen.albumOrder) { order -> store.change { it.copy(albumOrder = order) } }
+                },
                 onNewFolder = {
                     if (canChange) albums.askForNewFolder { library.openAlbum(it.folder) } else requester.allowAll()
                 },
@@ -187,6 +214,7 @@ fun HomeScreen(library: LibraryViewModel, albums: AlbumsViewModel, files: FilesV
             )
         } else {
             val folder = opened.folder
+            val entry = albumsContent?.albums?.find { it.folder == folder }
             LibraryScreen(
                 state = opened.library,
                 requester = requester,
@@ -195,14 +223,31 @@ fun HomeScreen(library: LibraryViewModel, albums: AlbumsViewModel, files: FilesV
                 bottomPadding = bottomPadding,
                 onRetry = library::retry,
                 onWidthChange = setWidth,
+                onFavorite = library::setFavorites,
                 onOpen = open,
-                title = albumsContent?.albums?.find { it.folder == folder }?.name ?: folder.name,
-                emptyText = stringResource(R.string.album_empty),
+                title = entry?.name ?: folder.name,
+                emptyText = when (albumFilter) {
+                    MediaFilter.All -> stringResource(R.string.album_empty)
+                    else -> nothingFiltered
+                },
                 onBack = { library.openAlbum(null) },
                 actions = {
-                    if (canChange && canRename(folder)) {
-                        BarButton(ZetilaceIcons.Edit, R.string.folder_rename) {
-                            albums.askForNewName(folder) { library.onAlbumRenamed(folder, it) }
+                    GridMenu(albumFilter, chosen, library::setAlbumFilter, sort) { close ->
+                        if (entry != null) {
+                            MenuItem(if (entry.isPinned) R.string.album_unpin else R.string.album_pin) {
+                                close()
+                                library.setPinned(folder, !entry.isPinned)
+                            }
+                            MenuItem(if (entry.isHidden) R.string.album_unhide else R.string.album_hide) {
+                                close()
+                                library.setHidden(folder, !entry.isHidden)
+                            }
+                        }
+                        if (canChange && canRename(folder)) {
+                            MenuItem(R.string.folder_rename) {
+                                close()
+                                albums.askForNewName(folder) { library.onAlbumRenamed(folder, it) }
+                            }
                         }
                     }
                 },
@@ -280,6 +325,7 @@ fun HomeScreen(library: LibraryViewModel, albums: AlbumsViewModel, files: FilesV
                 isFresh = isFresh,
                 onShow = { viewed = it },
                 onFiles = { action, ref -> pick(action, mapOf(ref.volume to longArrayOf(ref.id))) },
+                onFavorite = { ref, on -> library.setFavorites(mapOf(ref.volume to longArrayOf(ref.id)), on) },
                 onClosed = { viewed = null },
             )
         }
@@ -319,6 +365,33 @@ fun HomeScreen(library: LibraryViewModel, albums: AlbumsViewModel, files: FilesV
     // Last, because it can be opened from the sheet.
     albums.edit?.let { FolderDialog(it, albums::create, albums::rename, albums::dismissEdit) }
     CardDialog(files.cardAccess)
+}
+
+@Composable
+private fun SaveFailure(library: LibraryViewModel) {
+    val context = LocalContext.current
+    val text = stringResource(R.string.mark_failed)
+    if (!library.hasFailed) return
+    LaunchedEffect(Unit) {
+        Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+        library.onFailureShown()
+    }
+}
+
+@Composable
+private fun AlbumsMenu(order: AlbumOrder, onOrder: (AlbumOrder) -> Unit) = MoreMenu { close ->
+    MenuTitle(R.string.sort_title)
+    for (choice in AlbumOrder.entries) {
+        val label = when (choice) {
+            AlbumOrder.Name -> R.string.sort_name
+            AlbumOrder.Newest -> R.string.sort_newest
+            AlbumOrder.Count -> R.string.sort_count
+        }
+        MenuItem(label, isChecked = choice == order) {
+            close()
+            onOrder(choice)
+        }
+    }
 }
 
 /** Calls [onStarted] whenever [started] goes up, and asks once whether progress may be shown as a notification. */

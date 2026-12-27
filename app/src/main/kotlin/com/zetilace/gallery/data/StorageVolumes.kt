@@ -6,6 +6,7 @@ import android.os.Environment
 import android.os.storage.StorageManager
 import android.provider.MediaStore
 import androidx.annotation.RequiresApi
+import com.zetilace.gallery.core.FolderRef
 import java.io.File
 
 /**
@@ -75,3 +76,9 @@ private const val SCANNED = "files:"
 
 /** Same as `MediaStore.VOLUME_EXTERNAL_PRIMARY`, which needs Android 10. */
 private const val PRIMARY = "external_primary"
+
+/** Where an absolute path is, or null if it is not on any of [volumes]. */
+internal fun placeOf(path: String, volumes: List<MediaVolume>): FolderRef? {
+    val volume = volumes.filter { path.startsWith(it.root + "/") }.maxByOrNull { it.root.length } ?: return null
+    return FolderRef(volume.name, path.substring(volume.root.length + 1))
+}

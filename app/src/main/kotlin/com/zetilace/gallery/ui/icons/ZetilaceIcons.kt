@@ -16,6 +16,9 @@ object ZetilaceIcons {
     private const val FOLDER =
         "M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"
 
+    private const val HEART =
+        "M12 19.5c-4.5-3-8-6-8-10a4.3 4.3 0 0 1 8-2.2a4.3 4.3 0 0 1 8 2.2c0 4-3.5 7-8 10z"
+
     private const val SPEAKER = "M4 9.5v5h3.5l4.5 4v-13l-4.5 4z"
 
     val Library = icon("Library", "$FRAME M4 16l4.5-4.5 4 4 2.5-2.5 5 4.5 M14.5 9a1 1 0 1 0 2 0a1 1 0 1 0-2 0")
@@ -57,10 +60,25 @@ object ZetilaceIcons {
     val Move = icon("Move", "$FOLDER M8.5 13.5h6.5 M12.5 11l2.5 2.5-2.5 2.5")
     val Search = icon("Search", "M4.5 10.5a6 6 0 1 0 12 0a6 6 0 1 0-12 0 M15 15l4.5 4.5")
 
-    private fun icon(name: String, path: String, autoMirror: Boolean = false): ImageVector =
+    val Heart = icon("Heart", HEART)
+    val HeartFilled = icon("HeartFilled", HEART, isFilled = true)
+    val Pin = icon("Pin", "M9 4.5h6l-0.8 6 3.3 3.5h-11l3.3-3.5z M12 14v6")
+    val Hidden = icon(
+        "Hidden",
+        "M3 12c2-3.7 5-6 9-6s7 2.3 9 6c-2 3.7-5 6-9 6s-7-2.3-9-6z M9.2 12a2.8 2.8 0 1 0 5.6 0a2.8 2.8 0 1 0-5.6 0 " +
+            "M4.5 19.5l15-15",
+    )
+
+    private fun icon(
+        name: String,
+        path: String,
+        autoMirror: Boolean = false,
+        isFilled: Boolean = false,
+    ): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f, autoMirror = autoMirror)
             .addPath(
                 pathData = addPathNodes(path),
+                fill = if (isFilled) SolidColor(Color.Black) else null,
                 stroke = SolidColor(Color.Black),
                 strokeLineWidth = 1.75f,
                 strokeLineCap = StrokeCap.Round,

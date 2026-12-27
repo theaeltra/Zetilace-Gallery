@@ -13,6 +13,7 @@ import com.zetilace.gallery.data.AlbumRepository
 import com.zetilace.gallery.data.AlbumsContent
 import com.zetilace.gallery.data.LibraryState
 import com.zetilace.gallery.data.MediaRepository
+import com.zetilace.gallery.data.SettingsStore
 import com.zetilace.gallery.data.Storage
 import com.zetilace.gallery.data.folderAt
 import java.io.File
@@ -47,16 +48,21 @@ sealed interface FolderEdit {
     ) : FolderEdit
 }
 
-class AlbumsViewModel(media: MediaRepository, private val albums: AlbumRepository) : ViewModel() {
+class AlbumsViewModel(
+    media: MediaRepository,
+    private val albums: AlbumRepository,
+    settings: SettingsStore,
+) : ViewModel() {
     /** Null until it is known. */
     @OptIn(ExperimentalCoroutinesApi::class)
     val content: StateFlow<AlbumsContent?> = combine(
         media.state.map { (it as? LibraryState.Ready)?.generation }.distinctUntilChanged().filterNotNull(),
         albums.changes,
         media.volumes,
-        ::Triple,
-    )
-        .mapLatest { albums.load() }
+        media.marks,
+        settings.settings.filterNotNull().map { it.albumOrder }.distinctUntilChanged(),
+    ) { _, _, _, _, order -> order }
+        .mapLatest { order -> albums.load(order) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     var edit by mutableStateOf<FolderEdit?>(null)

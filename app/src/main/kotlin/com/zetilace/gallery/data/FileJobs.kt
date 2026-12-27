@@ -170,6 +170,7 @@ class FileJobs internal constructor(
                 Log.w(TAG, "${job.action} failed: ${it.reason} ${it.message}")
             }
         }
+        if (isMove) media.filesMoved(movedFiles(job, outcomes))
         val undo = if (target == null) null else undoOf(job, outcomes, mediaVolumes(context).map { it.root })
         _summaries.update { it + summaryOf(ids.incrementAndGet(), job.action, target, outcomes, undo) }
         return scan to changedPaths(job, outcomes)
@@ -242,6 +243,12 @@ private fun summaryOf(id: Long, action: FileAction, target: String?, outcomes: L
         failures = outcomes.filterIsInstance<FileOutcome.Failed>().groupingBy { it.reason }.eachCount(),
         undo = undo,
     )
+
+/** Old and new path of each file that is no longer where it was. */
+internal fun movedFiles(job: FileJob, outcomes: List<FileOutcome>): List<Pair<String, String>> =
+    job.items.zip(outcomes).mapNotNull { (item, outcome) ->
+        (outcome as? FileOutcome.Done)?.let { item.source to it.path }
+    }
 
 /** Null unless every file was moved within one volume and nothing was replaced. */
 internal fun undoOf(job: FileJob, outcomes: List<FileOutcome>, roots: List<String>): FileJob? {

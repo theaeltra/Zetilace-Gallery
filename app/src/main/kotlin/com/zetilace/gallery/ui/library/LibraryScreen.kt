@@ -41,6 +41,7 @@ internal fun LibraryScreen(
     bottomPadding: Dp,
     onRetry: () -> Unit,
     onWidthChange: (Float) -> Unit,
+    onFavorite: (ids: Map<String, LongArray>, on: Boolean) -> Unit,
     onOpen: (volume: String, id: Long) -> Unit,
     title: String = stringResource(R.string.library_title),
     emptyText: String = stringResource(R.string.library_empty),
@@ -80,6 +81,7 @@ internal fun LibraryScreen(
             title = title,
             onBack = onBack,
             actions = actions,
+            onFavorite = onFavorite,
             onOpen = onOpen,
         )
     }

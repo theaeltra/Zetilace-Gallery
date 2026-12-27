@@ -165,6 +165,7 @@ check_alive
 echo "== Rename a folder on the card"
 open_albums
 tap_text "OnCard, 5 items"
+tap_text "More options"
 tap_text "Rename"
 wait_for_text "Folder name"
 sleep 1

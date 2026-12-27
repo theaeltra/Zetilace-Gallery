@@ -3,11 +3,12 @@
 mod documents;
 mod files;
 mod registry;
+mod user;
 
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use jni::errors::ThrowRuntimeExAndDefault;
 use jni::objects::{JByteArray, JByteBuffer, JClass, JLongArray, JString};
@@ -15,13 +16,14 @@ use jni::sys::{JNI_FALSE, jboolean, jint, jlong};
 use jni::{Env, EnvUnowned};
 use registry::Registry;
 use zg_core::{
-    Existing, Filter, Library, Query, SortBy, Stamp, Sync, TimeZone, View, missing_ids, stale_ids,
-    wire,
+    Existing, Filter, Library, Query, SortBy, Stamp, Sync, TimeZone, UserStore, View, missing_ids,
+    stale_ids, wire,
 };
 
 static LIBRARIES: Registry<Library> = Registry::new();
 static SYNCS: Registry<Mutex<Sync>> = Registry::new();
 static VIEWS: Registry<View> = Registry::new();
+static USERS: Registry<UserStore> = Registry::new();
 
 #[derive(Debug, thiserror::Error)]
 enum BridgeError {
@@ -304,12 +306,13 @@ pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativePaths<'lo
 }
 
 /// Shows only the folder at a path relative to its volume, unless `volume` is null. `zone` holds
-/// `from UTC milliseconds, offset milliseconds` pairs.
+/// `from UTC milliseconds, offset milliseconds` pairs. `user` is 0 if the user data cannot be read.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeViewOpen<'local>(
     mut env: EnvUnowned<'local>,
     _class: JClass<'local>,
     library: jlong,
+    user: jlong,
     sort_by: jint,
     descending: jboolean,
     filter: jint,
@@ -338,6 +341,7 @@ pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeViewOpen<
                 0 => Filter::All,
                 1 => Filter::Photos,
                 2 => Filter::Videos,
+                3 => Filter::Favorites,
                 _ => return Err(BridgeError::Argument("unknown filter")),
             },
             folder,
@@ -347,7 +351,11 @@ pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeViewOpen<
             return Err(BridgeError::Argument("incomplete time zone"));
         };
         let zone = TimeZone::new(offsets.iter().map(|&[from, by]| (from, by)).collect())?;
-        Ok(VIEWS.insert(View::new(snapshot, query, &zone)))
+        let user = match user {
+            0 => Arc::default(),
+            user => USERS.get(user)?.current(),
+        };
+        Ok(VIEWS.insert(View::new(snapshot, query, &zone, &user)))
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }

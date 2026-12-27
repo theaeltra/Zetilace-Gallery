@@ -108,6 +108,7 @@ internal fun LibraryGridPane(
     title: String,
     onBack: (() -> Unit)?,
     actions: @Composable RowScope.() -> Unit,
+    onFavorite: (ids: Map<String, LongArray>, on: Boolean) -> Unit,
     onOpen: (volume: String, id: Long) -> Unit,
 ) {
     // Putting the list back in place stops a fling, so new content waits for its end.
@@ -266,7 +267,7 @@ internal fun LibraryGridPane(
         }
 
         if (selection.isActive) {
-            SelectionBar(selection, grid.items.size, topInset)
+            SelectionBar(selection, grid.items.size, topInset, onFavorite)
         } else {
             CompactBar(state, grid, geometry, labels, title, onBack, topInset)
         }
@@ -353,7 +354,12 @@ private fun SelectionState.isSelected(item: Int): Boolean {
 
 /** Covers the title while selecting. */
 @Composable
-private fun SelectionBar(selection: SelectionState, size: Int, topInset: Dp) {
+private fun SelectionBar(
+    selection: SelectionState,
+    size: Int,
+    topInset: Dp,
+    onFavorite: (ids: Map<String, LongArray>, on: Boolean) -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -375,6 +381,16 @@ private fun SelectionBar(selection: SelectionState, size: Int, topInset: Dp) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (selection.count > 0) {
+            val areFavorites by remember(selection) { derivedStateOf(selection::areFavorites) }
+            BarButton(
+                icon = if (areFavorites) ZetilaceIcons.HeartFilled else ZetilaceIcons.Heart,
+                label = if (areFavorites) R.string.favorite_remove else R.string.favorite_add,
+            ) {
+                onFavorite(selection.media(), !areFavorites)
+                selection.clear()
+            }
+        }
         val all = stringResource(if (selection.count == size) R.string.select_none else R.string.select_all)
         QuietButton(all, onClick = { selection.toggle(0 until size) }, modifier = Modifier)
     }
@@ -404,6 +420,7 @@ private fun PhotoRow(
                     thumb = thumb,
                     durationMs = grid.items.durationMs(item),
                     day = day,
+                    isFavorite = grid.items.isFavorite(item),
                     isSkimming = isSkimming,
                     isSelecting = selection.isActive,
                     isSelected = selection.isSelected(item),

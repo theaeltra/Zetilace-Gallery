@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use crate::error::{IndexError, Result};
 use crate::model::{self, Kind, Meta};
+use crate::user::Place;
 
 /// A storage volume and how far it has been synchronised.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -133,6 +134,26 @@ impl Snapshot {
         let range = self.volume_range(volume);
         let start = range.start;
         self.id[range].binary_search(&id).ok().map(|at| start + at)
+    }
+
+    /// Where the items with these ids are. Unknown ones are left out.
+    pub fn places(&self, volume: &str, ids: &[i64]) -> Vec<Place> {
+        let Some(at) = self.volumes.iter().position(|it| it.name == volume) else {
+            return Vec::new();
+        };
+        ids.iter()
+            .filter_map(|&id| self.find(at as u16, id))
+            .map(|index| {
+                let folder = &self.folders[self.folder[index] as usize].path;
+                let name = self.name(index);
+                let path = if folder.is_empty() {
+                    name.to_owned()
+                } else {
+                    format!("{folder}/{name}")
+                };
+                Place::new(volume, path)
+            })
+            .collect()
     }
 
     /// Index of a folder with media.

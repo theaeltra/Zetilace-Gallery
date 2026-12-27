@@ -48,7 +48,7 @@ class SelectionState {
     internal var items by mutableStateOf(ItemSet.Empty)
         private set
     private var drag by mutableStateOf<Drag?>(null)
-    private var grid: LibraryGrid? = null
+    private var grid by mutableStateOf<LibraryGrid?>(null)
 
     val count: Int get() = items.count
     val isDragging: Boolean get() = drag != null
@@ -105,6 +105,12 @@ class SelectionState {
 
     /** Ids of the selected media by volume. */
     fun media(): Map<String, LongArray> = grid?.let(::idsIn).orEmpty()
+
+    /** True if there is nothing but favorites. */
+    fun areFavorites(): Boolean {
+        val shown = grid?.items ?: return false
+        return items.count > 0 && items.toIntArray().all(shown::isFavorite)
+    }
 
     fun uris(): List<Pair<Uri, MediaKind>> {
         val grid = grid ?: return emptyList()

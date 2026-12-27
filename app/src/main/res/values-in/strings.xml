@@ -161,4 +161,31 @@
     <string name="reason_storage_gone">Penyimpanan dilepas.</string>
     <string name="reason_damaged">Salinannya rusak, jadi file aslinya dipertahankan.</string>
     <string name="reason_busy">Masih ada file yang disalin atau dipindahkan. Coba lagi setelah selesai.</string>
+
+    <string name="favorite">Favorit</string>
+    <string name="favorite_add">Tambahkan ke favorit</string>
+    <string name="favorite_remove">Hapus dari favorit</string>
+    <string name="mark_failed">Perubahan ini tidak bisa disimpan. Coba lagi nanti.</string>
+    <string name="filter_title">Tampilkan</string>
+    <string name="filter_all">Semua</string>
+    <string name="filter_photos">Foto</string>
+    <string name="filter_videos">Video</string>
+    <string name="filter_favorites">Favorit</string>
+    <string name="filter_empty">Tidak ada yang bisa ditampilkan di sini. Pilih “Semua” di menu untuk melihat semua media.</string>
+    <string name="sort_title">Urutkan</string>
+    <string name="sort_taken">Tanggal diambil</string>
+    <string name="sort_modified">Tanggal diubah</string>
+    <string name="sort_name">Nama</string>
+    <string name="sort_size">Ukuran</string>
+    <string name="sort_oldest_first">Terlama dulu</string>
+    <string name="sort_z_to_a">Dari Z ke A</string>
+    <string name="sort_smallest_first">Terkecil dulu</string>
+    <string name="sort_newest">Media terbaru</string>
+    <string name="sort_count">Jumlah item</string>
+    <string name="album_pin">Sematkan di atas</string>
+    <string name="album_unpin">Lepas sematan</string>
+    <string name="album_hide">Sembunyikan dari pustaka</string>
+    <string name="album_unhide">Tampilkan di pustaka</string>
+    <string name="album_pinned">Disematkan</string>
+    <string name="album_hidden">Disembunyikan dari pustaka</string>
 </resources>

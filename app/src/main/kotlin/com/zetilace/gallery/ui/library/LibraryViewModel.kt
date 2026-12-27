@@ -1,13 +1,18 @@
 package com.zetilace.gallery.ui.library
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zetilace.gallery.core.FolderRef
 import com.zetilace.gallery.core.LibraryQuery
+import com.zetilace.gallery.core.MediaFilter
 import com.zetilace.gallery.data.LibraryState
 import com.zetilace.gallery.data.MediaAccess
 import com.zetilace.gallery.data.MediaRepository
+import com.zetilace.gallery.data.SettingsStore
 import com.zetilace.gallery.data.SyncStatus
 import java.time.ZoneId
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -17,12 +22,14 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 sealed interface LibraryUiState {
     data object Loading : LibraryUiState
@@ -36,17 +43,28 @@ sealed interface LibraryUiState {
 /** The content of one folder. */
 data class AlbumUiState(val folder: FolderRef, val library: LibraryUiState)
 
-class LibraryViewModel(private val media: MediaRepository, private val saved: SavedStateHandle) : ViewModel() {
+class LibraryViewModel(
+    private val media: MediaRepository,
+    private val settings: SettingsStore,
+    private val saved: SavedStateHandle,
+) : ViewModel() {
     // Here rather than on the screen, so that they survive when the screen is turned.
     val selection = SelectionState()
     val albumSelection = SelectionState()
+
+    val filter: StateFlow<MediaFilter> = saved.getStateFlow(FILTER, MediaFilter.All)
+    val albumFilter: StateFlow<MediaFilter> = saved.getStateFlow(ALBUM_FILTER, MediaFilter.All)
+
+    /** True once a change could not be saved, until [onFailureShown]. */
+    var hasFailed by mutableStateOf(false)
+        private set
 
     /** Unknown until the screen is measured. */
     private val columns = MutableStateFlow<List<Int>?>(null)
     private val zone = MutableStateFlow(ZoneId.systemDefault())
 
     // Shared eagerly, because a grid that is dropped in the background loses the scroll position.
-    val state: StateFlow<LibraryUiState> = combine(media.access, media.state, grids(folder = null), ::libraryUiState)
+    val state: StateFlow<LibraryUiState> = combine(media.access, media.state, grids(null, filter), ::libraryUiState)
         .stateIn(viewModelScope, SharingStarted.Eagerly, LibraryUiState.Loading)
 
     /** The open album, or null. */
@@ -56,7 +74,7 @@ class LibraryViewModel(private val media: MediaRepository, private val saved: Sa
             if (folder == null) {
                 flowOf(null)
             } else {
-                combine(media.access, media.state, grids(folder)) { access, library, grid ->
+                combine(media.access, media.state, grids(folder, albumFilter)) { access, library, grid ->
                     AlbumUiState(folder, libraryUiState(access, library, grid))
                 }
             }
@@ -65,12 +83,38 @@ class LibraryViewModel(private val media: MediaRepository, private val saved: Sa
 
     fun openAlbum(folder: FolderRef?) {
         albumSelection.clear()
+        saved[ALBUM_FILTER] = MediaFilter.All
         saved[ALBUM] = folder
     }
 
     /** Stays in the album if it is open. */
     fun onAlbumRenamed(old: FolderRef, new: FolderRef) {
         if (saved.get<FolderRef>(ALBUM) == old) openAlbum(new)
+    }
+
+    fun setFilter(filter: MediaFilter) {
+        saved[FILTER] = filter
+    }
+
+    fun setAlbumFilter(filter: MediaFilter) {
+        saved[ALBUM_FILTER] = filter
+    }
+
+    /** [ids] holds item ids by volume. */
+    fun setFavorites(ids: Map<String, LongArray>, on: Boolean) {
+        viewModelScope.launch { if (!media.setFavorites(ids, on)) hasFailed = true }
+    }
+
+    fun setPinned(folder: FolderRef, on: Boolean) {
+        viewModelScope.launch { if (!media.setPinned(folder, on)) hasFailed = true }
+    }
+
+    fun setHidden(folder: FolderRef, on: Boolean) {
+        viewModelScope.launch { if (!media.setHidden(folder, on)) hasFailed = true }
+    }
+
+    fun onFailureShown() {
+        hasFailed = false
     }
 
     fun retry() = media.refresh()
@@ -85,16 +129,23 @@ class LibraryViewModel(private val media: MediaRepository, private val saved: Sa
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun grids(folder: FolderRef?): Flow<LibraryGrid?> {
+    private fun grids(folder: FolderRef?, filter: Flow<MediaFilter>): Flow<LibraryGrid?> {
         val generation = media.state
             .map { state -> (state as? LibraryState.Ready)?.takeIf { it.count > 0 }?.generation }
             .distinctUntilChanged()
-        return combine(generation, columns, zone, ::Triple)
-            .mapLatest { (generation, columns, zone) ->
+        val order = settings.settings.filterNotNull().map { it.sortBy to it.isDescending }.distinctUntilChanged()
+        val query = combine(zone, order, filter) { zone, (sortBy, isDescending), filter ->
+            LibraryQuery(sortBy, isDescending, filter, folder, zone)
+        }
+        // The last one only tells that there is something new to read.
+        return combine(generation, columns, query, media.marks) { generation, columns, query, _ ->
+            Triple(generation, columns, query)
+        }
+            .mapLatest { (generation, columns, query) ->
                 if (generation == null || columns == null) {
                     null
                 } else {
-                    media.read(LibraryQuery(folder = folder, zone = zone)) { view ->
+                    media.read(query) { view ->
                         LibraryGrid(view.items, view.sections, view.volumes, columns, columns.map(view::rows))
                     }
                 }
@@ -104,6 +155,8 @@ class LibraryViewModel(private val media: MediaRepository, private val saved: Sa
 
     private companion object {
         const val ALBUM = "album"
+        const val FILTER = "filter"
+        const val ALBUM_FILTER = "albumFilter"
     }
 }
 

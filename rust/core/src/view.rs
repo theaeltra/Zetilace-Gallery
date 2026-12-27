@@ -4,6 +4,7 @@ use crate::error::{IndexError, Result};
 use crate::model::Kind;
 use crate::natural::NameKeys;
 use crate::snapshot::Snapshot;
+use crate::user::UserData;
 
 const DAY_MS: i64 = 86_400_000;
 
@@ -20,6 +21,7 @@ pub enum Filter {
     All,
     Photos,
     Videos,
+    Favorites,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,7 +29,8 @@ pub struct Query {
     pub sort_by: SortBy,
     pub descending: bool,
     pub filter: Filter,
-    /// Index of the only folder to show, or `None` for all. Unknown folders are empty.
+    /// Index of the only folder to show, or `None` for all that are not hidden. Unknown folders are
+    /// empty.
     pub folder: Option<u32>,
 }
 
@@ -75,14 +78,19 @@ pub struct View {
     snapshot: Arc<Snapshot>,
     order: Vec<u32>,
     sections: Vec<Section>,
+    /// By snapshot index. Empty if there are none.
+    favorites: Vec<bool>,
 }
 
 impl View {
-    pub fn new(snapshot: Arc<Snapshot>, query: Query, zone: &TimeZone) -> Self {
+    pub fn new(snapshot: Arc<Snapshot>, query: Query, zone: &TimeZone, user: &UserData) -> Self {
+        let hidden = user.hidden_in(&snapshot);
+        let favorites = user.favorites_in(&snapshot);
+        let is_favorite = |at: u32| favorites.get(at as usize).copied().unwrap_or(false);
         let mut order: Vec<u32> = (0..snapshot.len() as u32)
             .filter(|&at| match query.folder {
                 Some(folder) => snapshot.folder[at as usize] == folder,
-                None => true,
+                None => !hidden.contains(&snapshot.folder[at as usize]),
             })
             .filter(|&at| {
                 let kind = snapshot.kind[at as usize];
@@ -90,6 +98,7 @@ impl View {
                     Filter::All => true,
                     Filter::Photos => kind != Kind::Video,
                     Filter::Videos => kind == Kind::Video,
+                    Filter::Favorites => is_favorite(at),
                 }
             })
             .collect();
@@ -124,7 +133,12 @@ impl View {
             snapshot,
             order,
             sections,
+            favorites,
         }
+    }
+
+    pub fn is_favorite(&self, index: u32) -> bool {
+        self.favorites.get(index as usize).copied().unwrap_or(false)
     }
 
     pub fn snapshot(&self) -> &Arc<Snapshot> {
@@ -283,7 +297,7 @@ mod tests {
             let snapshot = Arc::new(sample(count));
             for sort_by in [SortBy::Taken, SortBy::Modified, SortBy::Name, SortBy::Size] {
                 let query = Query { sort_by, ..NEWEST };
-                let view = View::new(snapshot.clone(), query, &utc());
+                let view = View::new(snapshot.clone(), query, &utc(), &UserData::default());
                 for columns in [0, 1, 3, 7] {
                     check_rows(&view, columns.max(1));
                     assert_eq!(view.rows(columns), view.rows(columns.max(1)));
@@ -298,13 +312,16 @@ mod tests {
     #[test]
     fn equal_dates_are_ordered_by_id() {
         let snapshot = snapshot(vec![(meta(3), "a"), (meta(1), "b"), (meta(2), "c")]);
-        let view = View::new(snapshot.clone(), NEWEST, &utc());
+        let view = View::new(snapshot.clone(), NEWEST, &utc(), &UserData::default());
         assert_eq!(view.order(), [2, 1, 0]);
         let oldest = Query {
             descending: false,
             ..NEWEST
         };
-        assert_eq!(View::new(snapshot, oldest, &utc()).order(), [0, 1, 2]);
+        assert_eq!(
+            View::new(snapshot, oldest, &utc(), &UserData::default()).order(),
+            [0, 1, 2]
+        );
         assert_eq!(view.sections().len(), 1);
     }
 
@@ -336,7 +353,9 @@ mod tests {
                 descending: false,
                 ..NEWEST
             };
-            View::new(snapshot.clone(), query, &utc()).order().to_vec()
+            View::new(snapshot.clone(), query, &utc(), &UserData::default())
+                .order()
+                .to_vec()
         };
         assert_eq!(order(Filter::All), [0, 1, 2]);
         assert_eq!(order(Filter::Photos), [0, 2]);
@@ -351,7 +370,9 @@ mod tests {
                 folder: Some(folder),
                 ..NEWEST
             };
-            let mut order = View::new(snapshot.clone(), query, &utc()).order().to_vec();
+            let mut order = View::new(snapshot.clone(), query, &utc(), &UserData::default())
+                .order()
+                .to_vec();
             order.sort_unstable();
             let expected = (0..500).filter(|&at| snapshot.folder[at as usize] == folder);
             assert!(order.into_iter().eq(expected));
@@ -364,7 +385,11 @@ mod tests {
             folder: Some(u32::MAX),
             ..NEWEST
         };
-        assert!(View::new(snapshot, query, &utc()).order().is_empty());
+        assert!(
+            View::new(snapshot, query, &utc(), &UserData::default())
+                .order()
+                .is_empty()
+        );
     }
 
     #[test]
@@ -380,7 +405,7 @@ mod tests {
             descending: false,
             ..NEWEST
         };
-        let view = View::new(snapshot, query, &utc());
+        let view = View::new(snapshot, query, &utc(), &UserData::default());
         assert_eq!(view.order(), [1, 0, 2, 3]);
         assert!(
             !view
@@ -413,7 +438,7 @@ mod tests {
                     descending,
                     ..NEWEST
                 };
-                let view = View::new(snapshot(items.clone()), query, &zone);
+                let view = View::new(snapshot(items.clone()), query, &zone, &UserData::default());
                 let days: Vec<_> = view.sections().iter().map(|s| s.day).collect();
                 let mut unique = days.clone();
                 unique.dedup();
@@ -453,7 +478,12 @@ mod tests {
             descending: false,
             ..NEWEST
         };
-        let view = View::new(snapshot(items.collect()), query, &utc());
+        let view = View::new(
+            snapshot(items.collect()),
+            query,
+            &utc(),
+            &UserData::default(),
+        );
         assert_eq!(view.order(), expected);
     }
 }

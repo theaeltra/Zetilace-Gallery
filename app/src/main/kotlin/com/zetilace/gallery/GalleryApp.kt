@@ -11,6 +11,7 @@ import com.zetilace.gallery.data.FileJobs
 import com.zetilace.gallery.data.FolderStore
 import com.zetilace.gallery.data.MediaRepository
 import com.zetilace.gallery.data.ScanLog
+import com.zetilace.gallery.data.SettingsStore
 import com.zetilace.gallery.data.imageLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +26,7 @@ class GalleryApp : Application(), SingletonImageLoader.Factory {
 /** Objects that live as long as the process. */
 class AppContainer(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val settings = SettingsStore(context, scope)
     private val folders = FolderStore(context)
     val media = MediaRepository(context, scope)
     private val scans = ScanLog(context, media)

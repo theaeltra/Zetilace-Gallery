@@ -18,7 +18,16 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** A folder on the device. [path] is absolute. */
 @Immutable
-data class AlbumEntry(val folder: FolderRef, val name: String, val path: String, val count: Int, val cover: MediaThumb?)
+data class AlbumEntry(
+    val folder: FolderRef,
+    val name: String,
+    val path: String,
+    val count: Int,
+    val cover: MediaThumb?,
+    val isPinned: Boolean = false,
+    /** Its media is not part of the library. */
+    val isHidden: Boolean = false,
+)
 
 /** A mounted volume. [freeBytes] is null if unknown. */
 @Immutable
@@ -47,14 +56,23 @@ class AlbumRepository internal constructor(
     /** Changes when folders were created, renamed or used. */
     val changes: StateFlow<Int> = folders.changes
 
-    suspend fun load(): AlbumsContent = withContext(Dispatchers.IO) {
+    suspend fun load(order: AlbumOrder): AlbumsContent = withContext(Dispatchers.IO) {
         val list = media.albums()
+        val marks = media.folderMarks()
         val withMedia = list.albums.withIndex().groupBy { (_, album) -> album.folder.volume }
         val created = folders.created().groupBy { it.volume }
         val storages = mediaVolumes(context).map { volume ->
             val label = volumeLabel(context, volume.root)
             fun entry(folder: FolderRef, count: Int, cover: MediaThumb?) =
-                AlbumEntry(folder, folder.name.ifEmpty { label }, volume.path(folder), count, cover)
+                AlbumEntry(
+                    folder = folder,
+                    name = folder.name.ifEmpty { label },
+                    path = volume.path(folder),
+                    count = count,
+                    cover = cover,
+                    isPinned = folder in marks.pinned,
+                    isHidden = folder in marks.hidden,
+                )
 
             val entries = withMedia[volume.name].orEmpty().map { (at, album) ->
                 val cover = list.covers.run {
@@ -71,7 +89,7 @@ class AlbumRepository internal constructor(
                 root = volume.root,
                 label = label,
                 freeBytes = FileOps.freeSpace(volume.root),
-                albums = (entries + empty).sortedWith(albumOrder()),
+                albums = (entries + empty).sortedWith(albumOrder(order, marks.pinned)),
             )
         }
         val entries = storages.flatMap { it.albums }.associateBy { it.folder }
@@ -101,7 +119,9 @@ class AlbumRepository internal constructor(
             scans.discard(scan)
             return@withContext outcome
         }
-        folders.rename(folder, folderAt(volume.name, volume.root, outcome.path))
+        val renamed = folderAt(volume.name, volume.root, outcome.path)
+        folders.rename(folder, renamed)
+        media.folderRenamed(folder, renamed)
         // Goes on without the screen that asked for it, which only waits long enough to show most folders complete.
         val update = scope.launch { scans.finish(scan, files + moved) }
         withTimeoutOrNull(RENAME_WAIT_MS) { update.join() }
@@ -127,9 +147,17 @@ internal fun canRename(folder: FolderRef): Boolean =
 
 private fun MediaVolume.path(folder: FolderRef) = if (folder.path.isEmpty()) root else "$root/${folder.path}"
 
-/** The camera first, then by name. */
-private fun albumOrder(): Comparator<AlbumEntry> =
-    compareBy<AlbumEntry> { it.folder.path != CAMERA }.thenBy(Collator.getInstance()) { it.name }.thenBy { it.path }
+/** Pinned folders first, then the camera if sorted by name. */
+internal fun albumOrder(order: AlbumOrder, pinned: List<FolderRef>): Comparator<AlbumEntry> {
+    val places = pinned.withIndex().associate { (at, folder) -> folder to at }
+    val first = compareBy<AlbumEntry> { places[it.folder] ?: Int.MAX_VALUE }
+    val chosen = when (order) {
+        AlbumOrder.Name -> first.thenBy { it.folder.path != CAMERA }
+        AlbumOrder.Newest -> first.thenByDescending { it.cover?.modifiedS ?: Long.MIN_VALUE }
+        AlbumOrder.Count -> first.thenByDescending { it.count }
+    }
+    return chosen.thenBy(Collator.getInstance()) { it.name }.thenBy { it.path }
+}
 
 private const val CAMERA = "DCIM/Camera"
 private val STANDARD_FOLDERS = setOf(

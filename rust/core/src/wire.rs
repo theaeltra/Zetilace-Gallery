@@ -12,17 +12,20 @@
 //! | 24 | `folder: u32` |
 //! | 28 | `volume: u16` |
 //! | 30 | `kind: u8` |
-//! | 31 | rotation in quarter turns: `u8` |
+//! | 31 | rotation in quarter turns, plus 4 for favorites: `u8` |
 
 use crate::album::albums;
+use crate::bytes::Reader;
 use crate::error::{IndexError, Result};
 use crate::snapshot::Snapshot;
+use crate::user::Place;
 use crate::view::{Row, View};
 
 pub const ITEM_LEN: usize = 32;
 /// Day value of a section that is not grouped by date.
 pub const NO_DAY: i64 = i64::MIN;
 const HEADER_ROW: i64 = 1 << 62;
+const FAVORITE: u8 = 4;
 
 fn write_item(snapshot: &Snapshot, index: u32, record: &mut [u8; ITEM_LEN]) {
     let at = index as usize;
@@ -70,6 +73,27 @@ pub fn write_paths(snapshot: &Snapshot, volume: &str, ids: &[i64]) -> Vec<u8> {
     out
 }
 
+/// Count u32, then volume and path of each place with a u16 length in front.
+pub fn write_places<'a>(places: impl ExactSizeIterator<Item = &'a Place>) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend((places.len() as u32).to_le_bytes());
+    for place in places {
+        put(&mut out, &place.volume);
+        put(&mut out, &place.path);
+    }
+    out
+}
+
+/// The opposite of [`write_places`]. `None` if the data is damaged.
+pub fn read_places(data: &[u8]) -> Option<Vec<Place>> {
+    let mut reader = Reader::new(data);
+    let count = reader.u32()?;
+    let places = (0..count)
+        .map(|_| Some(Place::new(reader.str()?, reader.str()?)))
+        .collect::<Option<_>>()?;
+    reader.is_empty().then_some(places)
+}
+
 /// Paths come with a u16 length from Kotlin, but gain the root of their volume. A path too long
 /// to be passed on is of no use to the file system either.
 fn put(out: &mut Vec<u8>, text: &str) {
@@ -91,6 +115,9 @@ impl View {
         }
         for (record, &index) in records.iter_mut().zip(self.order()) {
             write_item(self.snapshot(), index, record);
+            if self.is_favorite(index) {
+                record[31] |= FAVORITE;
+            }
         }
         Ok(())
     }
@@ -126,7 +153,7 @@ mod tests {
     use super::*;
     use crate::testing::{meta, single};
     use crate::view::{Filter, Query, SortBy, TimeZone};
-    use crate::{Kind, Meta};
+    use crate::{Kind, Meta, Place, UserData};
 
     /// The same bytes are read by the Kotlin side, see `LibraryViewTest`.
     #[test]
@@ -144,18 +171,35 @@ mod tests {
             folder: None,
         };
         let zone = TimeZone::new(Vec::new()).unwrap();
-        let view = View::new(single(item, "x", "a.mp4"), query, &zone);
+        let mut user = UserData::default();
+        user.set_favorites([Place::new("a", "x/a.mp4")], true);
+        let view = View::new(single(item, "x", "a.mp4"), query, &zone, &user);
 
         let mut out = [0; ITEM_LEN];
         view.write_items(&mut out).unwrap();
         let hex: String = out.iter().map(|byte| format!("{byte:02x}")).collect();
         assert_eq!(
             hex,
-            "040302010000000000f153650000000000000000dc05000000000000 00000103".replace(' ', "")
+            "040302010000000000f153650000000000000000dc05000000000000 00000107".replace(' ', "")
         );
         assert_eq!(view.packed_rows(4), [1 << 62, 1 << 32]);
         assert_eq!(view.packed_sections(), [19_675, 1 << 32]);
         assert!(view.write_items(&mut out[1..]).is_err());
+    }
+
+    /// The same bytes are read and written by the Kotlin side, see `UserPlacesTest`.
+    #[test]
+    fn places_match_kotlin() {
+        let places = vec![Place::new("a", "x/é"), Place::new("b", "")];
+        let bytes = write_places(places.iter());
+        let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+        assert_eq!(
+            hex,
+            "02000000010061 0400782fc3a9 010062 0000".replace(' ', "")
+        );
+        assert_eq!(read_places(&bytes), Some(places));
+        assert_eq!(read_places(&bytes[1..]), None);
+        assert_eq!(read_places(&[&bytes[..], &[0]].concat()), None);
     }
 
     /// The same bytes are read by the Kotlin side, see `AlbumListTest`.
