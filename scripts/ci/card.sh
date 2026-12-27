@@ -124,8 +124,9 @@ adb push "$work/media/IMG_1.png" "$pictures/Inside/IMG_1.png" > /dev/null
 scan "$pictures/Inside/IMG_1.png"
 changed="$(local_sums)"
 open_albums
-wait_for_text "OnCard, 5 items"
+scroll_to "OnCard, 5 items"
 screenshot albums
+open_albums
 choose_all "Inside, 5 items" Copy
 tap_text "OnCard"
 tap_text "Copy 5 items to OnCard"
@@ -142,6 +143,7 @@ check_alive
 
 echo "== Move from the card and back"
 open_albums
+scroll_to "OnCard, 5 items"
 choose_all "OnCard, 5 items" Move
 tap_text "New folder"
 tap_text "Folder name"
@@ -164,6 +166,7 @@ check_alive
 
 echo "== Rename a folder on the card"
 open_albums
+scroll_to "OnCard, 5 items"
 tap_text "OnCard, 5 items"
 tap_text "More options"
 tap_text "Rename"
@@ -178,11 +181,12 @@ for _ in $(seq 1 20); do
 done
 expect_files "$card/Pictures/Renamed" "$changed" "after renaming the folder"
 open_albums
-wait_for_text "Renamed, 5 items"
+scroll_to "Renamed, 5 items"
 check_alive
 
 echo "== Card removed while copying"
 huge="$(sums "$pictures/Huge")"
+open_albums
 choose_all "Huge, 2 items" Copy
 tap_text "Renamed"
 wait_for_text "Copy 2 items to Renamed"

@@ -60,6 +60,23 @@ tap_text() {
     tap_node "$1"
 }
 
+# Scrolls down until a text is on screen, above the bar at the bottom.
+scroll_to() {
+    local size width height left top right bottom
+    size="$(adb shell wm size | tr -d '\r' | grep -oE '[0-9]+x[0-9]+' | tail -1)"
+    width="${size%x*}"
+    height="${size#*x}"
+    for _ in $(seq 1 10); do
+        if dump_ui > "$out/ui.xml" && grep -qF "\"$1\"" "$out/ui.xml"; then
+            read -r left top right bottom <<< "$(bounds_of "$1")"
+            if [ $(((top + bottom) / 2)) -lt $((height * 3 / 4)) ]; then return 0; fi
+        fi
+        adb shell input swipe $((width / 2)) $((height * 2 / 3)) $((width / 2)) $((height / 3)) 600
+        sleep 1
+    done
+    wait_for_text "$1"
+}
+
 wait_for_activity() {
     for _ in $(seq 1 20); do
         if adb shell dumpsys activity activities | grep -E "ResumedActivity" | grep -q "$1"; then return 0; fi
