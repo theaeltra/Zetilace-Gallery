@@ -21,6 +21,7 @@ run search "$release" "$out/search"
 run edit "$release" "$out/edit"
 run settings "$release" "$out/settings"
 run root "$release" "$out/root"
+run screens "$release" "$out/screens"
 run card "$release" "$out/card"
 if [ -n "$debug" ]; then
     run usb "$debug" "$out/usb"
