@@ -4,14 +4,14 @@ Kerjakan berurutan. Centang tugas setelah CI hijau pada commit yang memuatnya. *
 
 ## Fase 0: Fondasi dan CI
 
-- [ ] `.gitignore` (build, target, keystore, `local.properties`, `jniLibs`)
-- [ ] Workspace Rust `zg-core` dan `zg-jni` dengan satu fungsi versi
-- [ ] Proyek Gradle satu modul dengan version catalog
-- [ ] Aplikasi Compose kosong bertema Zetilace yang menampilkan versi dari Rust
-- [ ] Workflow `ci.yml`: cek Rust, build APK, lint, unit test, unggah artifact
-- [ ] Keystore tetap dan GitHub Secrets (skill `github-actions-build`)
-- [ ] Verifikasi keselarasan 16 KB dan kelengkapan 4 ABI di CI
-- [ ] Smoke test emulator: pasang APK, buka, pastikan proses hidup, simpan screenshot dan logcat
+- [x] `.gitignore` (build, target, keystore, `local.properties`, `jniLibs`)
+- [x] Workspace Rust `zg-core` dan `zg-jni` dengan satu fungsi versi
+- [x] Proyek Gradle satu modul dengan version catalog
+- [x] Aplikasi Compose kosong bertema Zetilace yang menampilkan versi dari Rust
+- [x] Workflow `ci.yml`: cek Rust, build APK, lint, unit test, unggah artifact
+- [x] Keystore tetap dan GitHub Secrets (skill `github-actions-build`)
+- [x] Verifikasi keselarasan 16 KB dan kelengkapan 4 ABI di CI
+- [x] Smoke test emulator: pasang APK, buka, pastikan proses hidup, simpan screenshot dan logcat
 
 **Syarat selesai:** CI hijau, APK release bertanda tangan bisa diunduh, screenshot emulator menampilkan versi dari Rust.
 
