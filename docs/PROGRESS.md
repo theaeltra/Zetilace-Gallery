@@ -30,7 +30,7 @@ Catatan serah terima antar sesi agent. Jaga tetap pendek: tulis keadaan sekarang
 | 2026-12-28 | Ganti meminta konfirmasi, dan hanya berlaku untuk file yang tadi dilihat pengguna | Ukuran dan tanggal file lama dicatat. Jika berubah saat pekerjaan mengantre, keduanya disimpan |
 | 2026-12-28 | `ScanLog` mencatat path yang akan berubah sebelum operasi | Jika aplikasi mati di tengah jalan, MediaStore tetap diberi tahu saat aplikasi dibuka lagi |
 | 2026-12-28 | Volume yang tidak dikenal MediaStore dipindai Rust, id dari hash path, dibaca lewat `FilesProvider` | USB OTG biasanya tidak masuk MediaStore |
-| 2026-12-28 | Kartu di Android 8–10: mesin Rust tetap sama, hanya langkah yang mengubah file dialihkan ke SAF lewat trait `Documents` | Jurnal, verifikasi, dan pemulihan tidak perlu ditulis dua kali |
+| 2026-12-28 | Kartu di Android 8–10: mesin Rust tetap sama, hanya langkah yang mengubah file dialihkan ke SAF lewat trait `Documents` | Disetujui pemilik sebagai satu-satunya pengecualian dari "Rust tidak memanggil balik Kotlin". Jurnal, verifikasi, dan pemulihan tidak perlu ditulis dua kali |
 | 2026-12-27 | Foto dari aplikasi lain dibuka di `ViewerActivity` terpisah | Tidak perlu izin penyimpanan atau indeks |
 | 2026-12-27 | Video tidak diputar otomatis dari pustaka | Player baru dibuat saat tombol putar ditekan, jadi menggeser tetap ringan |
 

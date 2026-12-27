@@ -98,7 +98,8 @@ Alasan tidak memakai `LazyVerticalGrid` dengan span: melompat jauh pada puluhan 
 - Panggilan sedikit dan berkelompok. Jangan satu panggilan JNI per item atau per sel.
 - Data massal lewat direct `ByteBuffer` atau `LongArray`, dengan tata letak yang ditulis di satu tempat pada tiap sisi dan diuji.
 - Kotlin memegang `Long` handle yang dibungkus kelas `AutoCloseable`. Rust memvalidasi handle, bukan langsung mengubahnya menjadi pointer.
-- Rust tidak memanggil balik Kotlin. Kemajuan operasi dibaca Kotlin secara berkala (±100 ms) dari penghitung atomik.
+- Rust tidak memanggil balik Kotlin, dengan satu pengecualian: mengubah file di kartu SD pada Android 8–10. Di sana hanya SAF yang boleh menulis, jadi mesin operasi file memanggil `CardFiles` lewat trait `Documents` untuk membuat, mengganti nama, dan menghapus. Panggilan terjadi di thread pekerjaan itu sendiri. Jangan memakai jalur ini untuk hal lain.
+- Kemajuan operasi dibaca Kotlin secara berkala (±100 ms) dari penghitung atomik.
 - Panic tidak boleh melewati batas JNI. Error menjadi kode dan pesan yang jelas.
 
 ## Alur buka aplikasi
