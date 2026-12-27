@@ -28,6 +28,13 @@ Buka folder `Download/zetilace` di pengelola file, lalu pasang `app-arm64-v8a-re
 - [ ] Geser, cubit, ketuk dua kali, dan tarik ke bawah terasa halus
 - [ ] Video berputar dengan suara, GIF bergerak
 - [ ] Bagikan ke aplikasi lain berhasil
+- [ ] Favoritkan foto, lalu tampilkan hanya favorit lewat menu di Pustaka
+- [ ] Putar atau potong foto lewat menu Edit: hasilnya file baru, foto asli tidak berubah
+
+### Album dan pencarian
+- [ ] Sematkan album: pindah ke atas
+- [ ] Sembunyikan album: fotonya hilang dari Pustaka, dan bisa ditampilkan lagi dari Pengaturan
+- [ ] Cari nama file, nama folder, "video", dan bulan atau tahun
 
 ### Copy dan pindah
 - [ ] Buat folder baru
@@ -47,11 +54,18 @@ Buka folder `Download/zetilace` di pengelola file, lalu pasang `app-arm64-v8a-re
 
 ### Hapus
 - [ ] Hapus, buka Sampah, lalu pulihkan ke folder asal
-- [ ] Hapus permanen meminta konfirmasi
+- [ ] Urungkan langsung dari kartu yang muncul setelah menghapus
+- [ ] Hapus permanen meminta konfirmasi dan menyebut jumlahnya
+
+### Pengaturan
+- [ ] Ganti tema dan bahasa: langsung berubah, dan tetap sama setelah aplikasi dibuka ulang
+- [ ] Perbesar teks di pengaturan Android: tidak ada tombol yang hilang atau terpotong
 
 ### Root (jika HP di-root)
 - [ ] Sebelum diaktifkan, aplikasi tidak pernah meminta root
-- [ ] Setelah diaktifkan, folder terkunci bisa dibuka
+- [ ] Setelah diaktifkan di Pengaturan, folder terkunci bisa dibuka
+- [ ] Salin foto dari folder terkunci ke folder biasa berhasil
+- [ ] Cabut izin root: aplikasi menjelaskan dan tetap berjalan normal
 
 ## Melaporkan masalah
 

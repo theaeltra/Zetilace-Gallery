@@ -2,13 +2,16 @@
 
 Galeri foto dan video Android yang cepat, offline, dan nyaman untuk puluhan ribu media. Inti ditulis dengan Rust, tampilan dengan Kotlin dan Jetpack Compose.
 
-> Status: tahap persiapan. Belum ada APK.
+> Status: dalam pengujian. Belum ada rilis. APK uji tersedia sebagai artifact di GitHub Actions.
 
-## Rencana fitur
+## Fitur
 
 - Grid cepat untuk puluhan ribu foto dan video
 - Salin dan pindahkan media antar folder, serta buat folder baru
-- Penyimpanan internal, SD card, dan USB
+- Penyimpanan internal, SD card, dan USB (USB di Android 11 ke atas)
+- Album, favorit, pencarian, dan Sampah 30 hari
+- Potong, putar, dan balik foto sebagai salinan
+- Tema terang dan gelap, bahasa Indonesia dan Inggris
 - Android 8.0 ke atas, dengan atau tanpa root
 - Tanpa iklan, pelacak, atau izin internet
 
