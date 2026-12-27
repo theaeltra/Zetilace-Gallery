@@ -4,8 +4,8 @@ Catatan serah terima antar sesi agent. Jaga tetap pendek: tulis keadaan sekarang
 
 ## Sekarang
 
-- **Fase aktif:** 3 (penampil) dan 4 (folder, copy, pindah), semua kode sudah ditulis
-- **Langkah berikutnya:** buat CI hijau termasuk `scripts/ci/viewer.sh` dan `scripts/ci/files.sh`, jalankan `matrix.yml`, centang Fase 3 dan 4, lalu Fase 5
+- **Fase aktif:** 3 (penampil), 4 (folder, copy, pindah), dan 5 (penyimpanan eksternal). Semua kode sudah ditulis, belum ada yang terbukti lengkap di emulator
+- **Langkah berikutnya:** buat CI hijau termasuk `viewer.sh`, `files.sh`, `card.sh`, dan `usb.sh`, jalankan `matrix.yml`, centang fase yang terbukti, lalu Fase 6
 - **CI terakhir:** lihat `gh run list --limit 3`
 - **Penghalang:** tidak ada
 
@@ -27,6 +27,10 @@ Catatan serah terima antar sesi agent. Jaga tetap pendek: tulis keadaan sekarang
 | 2026-12-28 | Urungkan hanya untuk pindah dalam satu penyimpanan tanpa Ganti | Hanya itu yang bisa dikembalikan utuh tanpa menyalin ulang |
 | 2026-12-28 | Folder baru dibuat di `Pictures` pada penyimpanan yang dipilih | Terlihat oleh semua aplikasi galeri |
 | 2026-12-28 | `FileJobService` dimulai dengan `startService` biasa saat aplikasi terlihat | Sesudah `startForegroundService`, sistem mematikan aplikasi bila notifikasinya ditolak |
+| 2026-12-28 | Ganti meminta konfirmasi, dan hanya berlaku untuk file yang tadi dilihat pengguna | Ukuran dan tanggal file lama dicatat. Jika berubah saat pekerjaan mengantre, keduanya disimpan |
+| 2026-12-28 | `ScanLog` mencatat path yang akan berubah sebelum operasi | Jika aplikasi mati di tengah jalan, MediaStore tetap diberi tahu saat aplikasi dibuka lagi |
+| 2026-12-28 | Volume yang tidak dikenal MediaStore dipindai Rust, id dari hash path, dibaca lewat `FilesProvider` | USB OTG biasanya tidak masuk MediaStore |
+| 2026-12-28 | Kartu di Android 8–10: mesin Rust tetap sama, hanya langkah yang mengubah file dialihkan ke SAF lewat trait `Documents` | Jurnal, verifikasi, dan pemulihan tidak perlu ditulis dua kali |
 | 2026-12-27 | Foto dari aplikasi lain dibuka di `ViewerActivity` terpisah | Tidak perlu izin penyimpanan atau indeks |
 | 2026-12-27 | Video tidak diputar otomatis dari pustaka | Player baru dibuat saat tombol putar ditekan, jadi menggeser tetap ringan |
 
@@ -50,6 +54,10 @@ Sibuk = load average sekitar 18. Urut nama untuk 50.000 item melewati target saa
 - Pemilik perlu mencadangkan folder `~/.zetilace-keys` ke tempat pribadi
 - Kelancaran gulir dan cubit ubah kolom di HP asli. Emulator CI memakai render perangkat lunak dan build debug, jadi angka frame-nya tidak mewakili HP. Cubit hanya diuji lewat unit test
 
+- Drive USB asli: aturan `/storage` dan `/mnt/media_rw` untuk mengenalinya belum pernah diuji di perangkat. CI hanya memakai folder yang diperlakukan sebagai drive
+
 ## Masalah terbuka
 
-_Belum ada._
+- USB di bawah Android 11 tidak didukung, karena sistem tidak memberi path
+- Media di drive yang dipindai sendiri tidak punya durasi, resolusi, dan tanggal EXIF. Tanggal file yang dipakai
+- Belum diketahui apakah tanggal file bertahan saat disalin ke kartu di Android 8–10. `card.sh` mencetaknya
