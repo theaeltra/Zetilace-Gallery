@@ -1013,3 +1013,53 @@ fn files_over_4_gb_are_moved_completely() {
     assert_eq!(moved.metadata().unwrap().len(), size);
     assert!(!place.path("from/a.mp4").exists());
 }
+
+#[test]
+fn the_trash_works_on_cards() {
+    let place = Place::new();
+    place.card.set(&["from"]);
+    let roots = [place.path("from")];
+    let journals = place.path("journal");
+    let progress = Progress::default();
+    fs::create_dir(place.path("from/DCIM")).unwrap();
+    let files = ["from/DCIM/a.jpg", "from/DCIM/b.jpg"].map(|name| {
+        place.write(name, name);
+        place.path(name)
+    });
+    let card = place.insert_card();
+    let trash = Trash {
+        roots: &roots,
+        atomic_rename: false,
+        journals: &journals,
+        documents: &card,
+    };
+    let done = |outcomes: Vec<Outcome>| -> Vec<PathBuf> {
+        let paths = outcomes.into_iter().map(|outcome| match outcome {
+            Outcome::Done(path) => path,
+            other => panic!("{other:?}"),
+        });
+        paths.collect()
+    };
+
+    let now = 1_800_000_000_000;
+    let first = done(move_to_trash(&trash, &files, now, &progress).unwrap());
+    assert_eq!(list_trash(&roots).len(), 2);
+    assert_eq!(
+        done(restore_trashed(&trash, &first, &progress).unwrap()),
+        files
+    );
+    assert_eq!(fs::read_to_string(&files[0]).unwrap(), "from/DCIM/a.jpg");
+    assert_eq!(list_trash(&roots), []);
+
+    // The empty folder is used again, with a new record.
+    let second = done(move_to_trash(&trash, &files, now + 1, &progress).unwrap());
+    assert_eq!(second, first);
+    assert_eq!(list_trash(&roots)[0].deleted_ms, now + 1);
+    assert_eq!(
+        done(delete_trashed(&trash, &second[..1], &progress)),
+        second[..1]
+    );
+    assert_eq!(clean_trash(&trash, now + 31 * 24 * 60 * 60 * 1000), 1);
+    assert_eq!(list_trash(&roots), []);
+    assert!(!files[0].exists() && !files[1].exists());
+}

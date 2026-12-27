@@ -11,6 +11,7 @@ mod folder;
 mod journal;
 mod name;
 mod transfer;
+mod trash;
 pub mod wire;
 
 #[cfg(test)]
@@ -26,6 +27,9 @@ pub use folder::{create_folder, rename_folder};
 pub use journal::{Recovery, recover};
 pub use name::check_name;
 pub use transfer::{Check, check, run};
+pub use trash::{
+    Trash, Trashed, clean_trash, delete_trashed, list_trash, move_to_trash, restore_trashed,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {

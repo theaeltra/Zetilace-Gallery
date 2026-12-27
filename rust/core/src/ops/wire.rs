@@ -5,12 +5,16 @@
 //!
 //! Outcomes: count u32, then for each item status u8 (0 done, 1 skipped, 2 copied only, 3 failed),
 //! reason u8, final path and technical message, each with a u16 length in front.
+//!
+//! Trash: count u32, then for each file its path with a u16 length in front, whether the folder it
+//! came from is known u8, that folder in the same way (empty if not), deletion time in ms i64,
+//! modification time in s i64, size u64, kind u8.
 
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
-use super::{Action, Conflict, Item, Job, Outcome};
+use super::{Action, Conflict, Item, Job, Outcome, Trashed};
 use crate::bytes::Reader;
 
 /// `None` if the data does not describe a job completely.
@@ -69,6 +73,21 @@ pub fn write_outcomes(outcomes: &[Outcome]) -> Vec<u8> {
     out
 }
 
+pub fn write_trash(files: &[Trashed]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(4 + files.len() * 128);
+    out.extend((files.len() as u32).to_le_bytes());
+    for file in files {
+        put(&mut out, file.path.as_os_str().as_bytes());
+        out.push(file.origin.is_some().into());
+        put(&mut out, file.origin.as_deref().unwrap_or("").as_bytes());
+        out.extend(file.deleted_ms.to_le_bytes());
+        out.extend(file.modified_s.to_le_bytes());
+        out.extend(file.size.to_le_bytes());
+        out.push(file.kind as u8);
+    }
+    out
+}
+
 fn put(out: &mut Vec<u8>, value: &[u8]) {
     // Paths are limited to 4096 bytes by the system, and messages are short.
     let value = &value[..value.len().min(u16::MAX.into())];
@@ -79,6 +98,7 @@ fn put(out: &mut Vec<u8>, value: &[u8]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::Kind;
     use crate::ops::{Failure, Reason};
 
     fn hex(data: &[u8]) -> String {
@@ -125,6 +145,29 @@ mod tests {
             hex(&write_outcomes(&outcomes)),
             "04000000000003002fc3a900000100000000000203\
              02002f6201006d0307000001006d"
+        );
+    }
+    /// The same bytes are checked by `TrashedFileTest` in Kotlin.
+    #[test]
+    fn trash_is_written() {
+        let file = |path: &str, origin: Option<&str>, kind| Trashed {
+            path: path.into(),
+            origin: origin.map(str::to_owned),
+            deleted_ms: 0x0102,
+            modified_s: -1,
+            size: 3,
+            kind,
+        };
+        let files = [
+            file("/é", Some("a"), Kind::Video),
+            file("/b", None, Kind::Photo),
+        ];
+        assert_eq!(
+            hex(&write_trash(&files)),
+            "0200000003002fc3a901010061\
+             0201000000000000ffffffffffffffff030000000000000001\
+             02002f62000000\
+             0201000000000000ffffffffffffffff030000000000000000"
         );
     }
 }

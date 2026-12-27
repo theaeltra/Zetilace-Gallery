@@ -24,7 +24,7 @@ pub enum Reason {
     Busy = 14,
 }
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Clone, Debug, thiserror::Error)]
 #[error("{reason:?}: {message}")]
 pub struct Failure {
     pub reason: Reason,

@@ -103,7 +103,7 @@ fn path_id(path: &str) -> i64 {
     (hash >> 1) as i64
 }
 
-fn media_kind(path: &str) -> Option<Kind> {
+pub(crate) fn media_kind(path: &str) -> Option<Kind> {
     let (_, extension) = path.rsplit_once('.')?;
     match extension.to_ascii_lowercase().as_str() {
         "jpg" | "jpeg" | "png" | "webp" | "heic" | "heif" | "avif" | "bmp" | "dng" => {

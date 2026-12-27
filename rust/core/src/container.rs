@@ -77,7 +77,6 @@ impl Format {
         out
     }
 
-    #[cfg(test)]
     pub fn file(&self, payload: &[u8]) -> Vec<u8> {
         [&self.header(payload), payload].concat()
     }
