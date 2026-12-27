@@ -32,6 +32,7 @@ fun LibraryViewer(
     onFiles: (FileAction, MediaRef) -> Unit,
     onFavorite: (MediaRef, Boolean) -> Unit,
     onDelete: (MediaRef) -> Unit,
+    onEdit: (MediaRef) -> Unit,
     onClosed: () -> Unit,
 ) {
     val start = remember { grid.indexOf(opened.volume, opened.id) }
@@ -80,6 +81,7 @@ fun LibraryViewer(
         onFiles = { action -> onFiles(action, items.grid.refAt(state.pager.currentPage)) },
         onFavorite = { on -> onFavorite(items.grid.refAt(state.pager.currentPage), on) },
         onDelete = { onDelete(items.grid.refAt(state.pager.currentPage)) },
+        onEdit = { onEdit(items.grid.refAt(state.pager.currentPage)) },
     )
 }
 

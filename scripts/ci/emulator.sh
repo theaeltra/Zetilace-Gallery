@@ -18,6 +18,7 @@ run viewer "$release" "$out/viewer"
 run files "$release" "$out/files"
 run trash "$release" "$out/trash"
 run search "$release" "$out/search"
+run edit "$release" "$out/edit"
 run settings "$release" "$out/settings"
 run card "$release" "$out/card"
 if [ -n "$debug" ]; then

@@ -260,4 +260,29 @@
     <string name="settings_no_browser">No app on this device can open web pages.</string>
     <string name="settings_version">Version %1$s, build %2$d, core %3$s</string>
     <string name="settings_libraries">Built with Jetpack Compose, Media3 and Coil, under the Apache License 2.0.</string>
+
+    <string name="edit_title">Edit</string>
+    <string name="edit_close">Close editor</string>
+    <string name="edit_save">Save a copy</string>
+    <string name="edit_saving">Saving…</string>
+    <string name="edit_loading">Opening the photo…</string>
+    <string name="edit_unreadable">This photo cannot be edited.</string>
+    <string name="edit_free">Free</string>
+    <string name="edit_original">Original</string>
+    <string name="edit_square">Square</string>
+    <string name="edit_four_to_three">4:3</string>
+    <string name="edit_wide">16:9</string>
+    <string name="edit_turn_left">Turn left</string>
+    <string name="edit_turn_right">Turn right</string>
+    <string name="edit_flip_across">Flip left to right</string>
+    <string name="edit_flip_down">Flip upside down</string>
+    <string name="edit_reset">Start over</string>
+    <string name="edit_area">Part to keep, %1$d by %2$d pixels</string>
+    <string name="edit_size">%1$d × %2$d</string>
+    <string name="edit_not_saved">The copy could not be saved. Check if there is enough free space.</string>
+    <string name="edit_smaller">There was not enough memory for the full size, so the copy is smaller.</string>
+    <string name="edit_discard_title">Discard your changes?</string>
+    <string name="edit_discard_text">The photo itself stays as it is.</string>
+    <string name="edit_discard">Discard</string>
+    <string name="edit_keep">Keep editing</string>
 </resources>

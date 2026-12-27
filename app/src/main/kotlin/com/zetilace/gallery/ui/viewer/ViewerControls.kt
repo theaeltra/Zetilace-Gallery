@@ -103,6 +103,7 @@ internal fun ViewerControls(
     onFiles: ((FileAction) -> Unit)?,
     onFavorite: ((Boolean) -> Unit)?,
     onDelete: (() -> Unit)?,
+    onEdit: (() -> Unit)?,
     onClose: () -> Unit,
 ) {
     val page = state.pager.currentPage.coerceIn(0, items.size - 1)
@@ -113,7 +114,7 @@ internal fun ViewerControls(
             enter = fadeIn(),
             exit = fadeOut(),
         ) {
-            TopBar(item, state, state.pages[items.key(page)], onFiles, onClose)
+            TopBar(item, state, state.pages[items.key(page)], onFiles, onEdit, onClose)
         }
         AnimatedVisibility(
             visible = state.showsControls,
@@ -139,6 +140,7 @@ private fun TopBar(
     state: ViewerState,
     page: PageState?,
     onFiles: ((FileAction) -> Unit)?,
+    onEdit: (() -> Unit)?,
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -190,6 +192,12 @@ private fun TopBar(
                     MenuItem(if (page.zoom.isZoomed) R.string.viewer_zoom_out else R.string.viewer_zoom_in) {
                         close()
                         page.toggleZoom(scope)
+                    }
+                }
+                if (onEdit != null && item.kind == MediaKind.Photo) {
+                    MenuItem(R.string.edit_title) {
+                        close()
+                        onEdit()
                     }
                 }
                 if (onFiles != null) {

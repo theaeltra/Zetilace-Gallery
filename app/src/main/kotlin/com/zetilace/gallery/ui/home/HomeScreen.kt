@@ -82,6 +82,8 @@ import com.zetilace.gallery.ui.components.MenuTitle
 import com.zetilace.gallery.ui.components.MessagePane
 import com.zetilace.gallery.ui.components.MoreMenu
 import com.zetilace.gallery.ui.components.stableInsets
+import com.zetilace.gallery.ui.edit.EditScreen
+import com.zetilace.gallery.ui.edit.EditViewModel
 import com.zetilace.gallery.ui.files.CardDialog
 import com.zetilace.gallery.ui.files.ConflictDialog
 import com.zetilace.gallery.ui.files.DestinationSheet
@@ -128,6 +130,7 @@ fun HomeScreen(
     albums: AlbumsViewModel,
     files: FilesViewModel,
     trash: TrashViewModel,
+    edit: EditViewModel,
     store: SettingsStore,
 ) {
     val settings by store.settings.collectAsStateWithLifecycle()
@@ -429,8 +432,9 @@ fun HomeScreen(
                 }
             }
         }
+        val isEditing = edit.state != null
         viewed?.let { opened ->
-            if (shown !is LibraryUiState.Content || shownGrid == null) return@let
+            if (isEditing || shown !is LibraryUiState.Content || shownGrid == null) return@let
             LibraryViewer(
                 grid = shown.grid,
                 gridState = shownGrid,
@@ -440,6 +444,15 @@ fun HomeScreen(
                 onFiles = { action, ref -> pick(action, mapOf(ref.volume to longArrayOf(ref.id))) },
                 onFavorite = { ref, on -> library.setFavorites(mapOf(ref.volume to longArrayOf(ref.id)), on) },
                 onDelete = { ref -> delete(mapOf(ref.volume to longArrayOf(ref.id))) },
+                onEdit = { ref ->
+                    if (canChange) {
+                        // The viewer is back at once afterwards.
+                        isFresh = false
+                        edit.open(ref.volume, ref.id)
+                    } else {
+                        requester.allowAll()
+                    }
+                },
                 onClosed = { viewed = null },
             )
         }
@@ -460,6 +473,7 @@ fun HomeScreen(
                     bottom = if (isViewing) 0.dp else bottomPadding + 8.dp,
                 ),
         )
+        EditScreen(edit, files::keep)
     }
     if (shown is LibraryUiState.Empty) SideEffect { viewed = null }
 

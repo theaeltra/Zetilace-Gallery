@@ -63,6 +63,11 @@ object ZetilaceIcons {
     val Trash = icon("Trash", "M4.5 7h15 M9 7v-2.5h6v2.5 M6.5 7l1 12.5h9l1-12.5 M10.5 10.5v5.5 M13.5 10.5v5.5")
     val Restore = icon("Restore", "M8 5l-4 4 4 4 M4 9h10a5 5 0 0 1 0 10h-6")
 
+    val TurnLeft = icon("TurnLeft", "M5 12a7 7 0 1 0 2.5-5.4 M7 2.8v4h4")
+    val TurnRight = icon("TurnRight", "M19 12a7 7 0 1 1-2.5-5.4 M17 2.8v4h-4")
+    val FlipAcross = icon("FlipAcross", "M12 4v16 M9 7l-5.5 10h5.5z M15 7l5.5 10h-5.5z")
+    val FlipDown = icon("FlipDown", "M4 12h16 M7 9l10-5.5v5.5z M7 15l10 5.5v-5.5z")
+
     val Heart = icon("Heart", HEART)
     val HeartFilled = icon("HeartFilled", HEART, isFilled = true)
     val Pin = icon("Pin", "M9 4.5h6l-0.8 6 3.3 3.5h-11l3.3-3.5z M12 14v6")

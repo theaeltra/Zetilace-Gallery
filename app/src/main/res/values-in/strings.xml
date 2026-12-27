@@ -239,4 +239,29 @@
     <string name="settings_no_browser">Tidak ada aplikasi di perangkat ini yang bisa membuka halaman web.</string>
     <string name="settings_version">Versi %1$s, build %2$d, inti %3$s</string>
     <string name="settings_libraries">Dibuat dengan Jetpack Compose, Media3, dan Coil, dengan Lisensi Apache 2.0.</string>
+
+    <string name="edit_title">Edit</string>
+    <string name="edit_close">Tutup editor</string>
+    <string name="edit_save">Simpan salinan</string>
+    <string name="edit_saving">Menyimpan…</string>
+    <string name="edit_loading">Membuka foto…</string>
+    <string name="edit_unreadable">Foto ini tidak bisa diedit.</string>
+    <string name="edit_free">Bebas</string>
+    <string name="edit_original">Asli</string>
+    <string name="edit_square">Persegi</string>
+    <string name="edit_four_to_three">4:3</string>
+    <string name="edit_wide">16:9</string>
+    <string name="edit_turn_left">Putar ke kiri</string>
+    <string name="edit_turn_right">Putar ke kanan</string>
+    <string name="edit_flip_across">Balik kiri-kanan</string>
+    <string name="edit_flip_down">Balik atas-bawah</string>
+    <string name="edit_reset">Mulai lagi</string>
+    <string name="edit_area">Bagian yang disimpan, %1$d kali %2$d piksel</string>
+    <string name="edit_size">%1$d × %2$d</string>
+    <string name="edit_not_saved">Salinan tidak bisa disimpan. Periksa apakah ruang kosongnya cukup.</string>
+    <string name="edit_smaller">Memori tidak cukup untuk ukuran penuh, jadi salinannya lebih kecil.</string>
+    <string name="edit_discard_title">Buang perubahan?</string>
+    <string name="edit_discard_text">Foto aslinya tetap seperti semula.</string>
+    <string name="edit_discard">Buang</string>
+    <string name="edit_keep">Lanjut mengedit</string>
 </resources>

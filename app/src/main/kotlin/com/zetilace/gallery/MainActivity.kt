@@ -7,6 +7,7 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.zetilace.gallery.ui.albums.AlbumsViewModel
+import com.zetilace.gallery.ui.edit.EditViewModel
 import com.zetilace.gallery.ui.files.FilesViewModel
 import com.zetilace.gallery.ui.home.HomeScreen
 import com.zetilace.gallery.ui.library.LibraryViewModel
@@ -19,17 +20,19 @@ class MainActivity : AppActivity() {
             initializer { AlbumsViewModel(container.media, container.albums, container.settings) }
             initializer { FilesViewModel(container.media, container.jobs, container.albums, container.cardAccess) }
             initializer { TrashViewModel(container.media, container.jobs) }
+            initializer { EditViewModel(container.media, container.editor, container.cardAccess) }
         }
     }
     private val library: LibraryViewModel by viewModels { models.value }
     private val albums: AlbumsViewModel by viewModels { models.value }
     private val files: FilesViewModel by viewModels { models.value }
     private val trash: TrashViewModel by viewModels { models.value }
+    private val edit: EditViewModel by viewModels { models.value }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setThemedContent { HomeScreen(library, albums, files, trash, container.settings) }
+        setThemedContent { HomeScreen(library, albums, files, trash, edit, container.settings) }
     }
 
     override fun onStart() {

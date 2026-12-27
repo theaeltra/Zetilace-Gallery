@@ -10,6 +10,7 @@ import com.zetilace.gallery.data.CardDocuments
 import com.zetilace.gallery.data.FileJobs
 import com.zetilace.gallery.data.FolderStore
 import com.zetilace.gallery.data.MediaRepository
+import com.zetilace.gallery.data.PhotoEditor
 import com.zetilace.gallery.data.ScanLog
 import com.zetilace.gallery.data.SettingsStore
 import com.zetilace.gallery.data.imageLoader
@@ -34,4 +35,5 @@ class AppContainer(context: Context) {
     val cardAccess = CardAccess(context, scope, cards)
     val jobs = FileJobs(context, scope, media, scans, cards)
     val albums = AlbumRepository(context, scope, media, folders, scans, cards, cardAccess)
+    val editor = PhotoEditor(context, jobs)
 }

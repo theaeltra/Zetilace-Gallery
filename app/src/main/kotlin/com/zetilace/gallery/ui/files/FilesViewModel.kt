@@ -150,6 +150,12 @@ class FilesViewModel(
         }
     }
 
+    /** Puts [file], which this app has written, at [target]. */
+    fun keep(file: String, target: String) {
+        jobs.start(FileWork(JobKind.Copy, listOf(FileItem(file, target)), File(target).parentFile?.name))
+        started++
+    }
+
     private suspend fun change(work: FileWork) {
         if (work.items.isEmpty() || !cardAccess.ensure(work.items.map { it.source })) return
         jobs.start(work)
