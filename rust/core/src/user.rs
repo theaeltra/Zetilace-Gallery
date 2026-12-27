@@ -237,9 +237,12 @@ impl UserStore {
         let data = match read(&path) {
             Err(IndexError::Corrupt(_)) => {
                 set_aside(&path)?;
-                from_backup(&path)
+                from_backup(&path)?
             }
-            data => data?.unwrap_or_else(|| from_backup(&path)),
+            data => match data? {
+                Some(data) => data,
+                None => from_backup(&path)?,
+            },
         };
         Ok(Self {
             path,
@@ -283,8 +286,12 @@ fn backup(path: &Path) -> PathBuf {
     path.with_extension("backup")
 }
 
-fn from_backup(path: &Path) -> UserData {
-    read(&backup(path)).ok().flatten().unwrap_or_default()
+/// Empty if there is none. Fails like [`UserStore::open`], because the next change replaces it.
+fn from_backup(path: &Path) -> Result<UserData> {
+    match read(&backup(path)) {
+        Err(IndexError::Corrupt(_)) => Ok(UserData::default()),
+        data => Ok(data?.unwrap_or_default()),
+    }
 }
 
 fn set_aside(path: &Path) -> Result<()> {
@@ -545,6 +552,7 @@ mod tests {
                 descending: false,
                 filter,
                 folder,
+                search: Vec::new(),
             };
             let view = View::new(Arc::clone(&snapshot), query, &zone, &data);
             let mut ids: Vec<_> = view

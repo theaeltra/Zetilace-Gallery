@@ -70,6 +70,7 @@ internal object NativeCore {
         volume: ByteArray?,
         folder: ByteArray?,
         zone: LongArray,
+        search: ByteArray,
     ): Long
     @JvmStatic external fun nativeViewSize(view: Long): Int
     @JvmStatic external fun nativeViewItems(view: Long, items: ByteBuffer)

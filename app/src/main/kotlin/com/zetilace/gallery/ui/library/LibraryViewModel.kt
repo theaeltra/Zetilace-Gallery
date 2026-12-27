@@ -9,12 +9,15 @@ import androidx.lifecycle.viewModelScope
 import com.zetilace.gallery.core.FolderRef
 import com.zetilace.gallery.core.LibraryQuery
 import com.zetilace.gallery.core.MediaFilter
+import com.zetilace.gallery.core.SearchTerm
+import com.zetilace.gallery.core.searchTerms
 import com.zetilace.gallery.data.LibraryState
 import com.zetilace.gallery.data.MediaAccess
 import com.zetilace.gallery.data.MediaRepository
 import com.zetilace.gallery.data.SettingsStore
 import com.zetilace.gallery.data.SyncStatus
 import java.time.ZoneId
+import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +25,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -51,6 +55,7 @@ class LibraryViewModel(
     // Here rather than on the screen, so that they survive when the screen is turned.
     val selection = SelectionState()
     val albumSelection = SelectionState()
+    val searchSelection = SelectionState()
 
     val filter: StateFlow<MediaFilter> = saved.getStateFlow(FILTER, MediaFilter.All)
     val albumFilter: StateFlow<MediaFilter> = saved.getStateFlow(ALBUM_FILTER, MediaFilter.All)
@@ -80,6 +85,34 @@ class LibraryViewModel(
             }
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    var searchText by mutableStateOf(saved[SEARCH] ?: "")
+        private set
+
+    /** What was found, or null without a search. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val found: StateFlow<LibraryUiState?> = run {
+        val terms = saved.getStateFlow(SEARCH, "")
+            .map { searchTerms(it, Locale.getDefault()) }
+            .distinctUntilChanged()
+        terms.map { it.isNotEmpty() }
+            .distinctUntilChanged()
+            .flatMapLatest { isSearching ->
+                if (isSearching) {
+                    val grids = grids(null, flowOf(MediaFilter.All), terms.filter { it.isNotEmpty() })
+                    combine(media.access, media.state, grids, ::libraryUiState)
+                } else {
+                    flowOf(null)
+                }
+            }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    }
+
+    fun search(text: String) {
+        searchSelection.clear()
+        searchText = text.take(SEARCH_LENGTH)
+        saved[SEARCH] = searchText
+    }
 
     fun openAlbum(folder: FolderRef?) {
         albumSelection.clear()
@@ -129,13 +162,17 @@ class LibraryViewModel(
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun grids(folder: FolderRef?, filter: Flow<MediaFilter>): Flow<LibraryGrid?> {
+    private fun grids(
+        folder: FolderRef?,
+        filter: Flow<MediaFilter>,
+        search: Flow<List<SearchTerm>> = flowOf(emptyList()),
+    ): Flow<LibraryGrid?> {
         val generation = media.state
             .map { state -> (state as? LibraryState.Ready)?.takeIf { it.count > 0 }?.generation }
             .distinctUntilChanged()
         val order = settings.settings.filterNotNull().map { it.sortBy to it.isDescending }.distinctUntilChanged()
-        val query = combine(zone, order, filter) { zone, (sortBy, isDescending), filter ->
-            LibraryQuery(sortBy, isDescending, filter, folder, zone)
+        val query = combine(zone, order, filter, search) { zone, (sortBy, isDescending), filter, search ->
+            LibraryQuery(sortBy, isDescending, filter, folder, zone, search)
         }
         // The last one only tells that there is something new to read.
         return combine(generation, columns, query, media.marks) { generation, columns, query, _ ->
@@ -157,6 +194,8 @@ class LibraryViewModel(
         const val ALBUM = "album"
         const val FILTER = "filter"
         const val ALBUM_FILTER = "albumFilter"
+        const val SEARCH = "search"
+        const val SEARCH_LENGTH = 100
     }
 }
 

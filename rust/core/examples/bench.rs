@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use zg_core::testing::sample;
-use zg_core::{Filter, Library, Query, SortBy, TimeZone, UserData, View};
+use zg_core::{Filter, Library, Query, SortBy, Term, TimeZone, UserData, View};
 
 fn best_ms<T>(mut work: impl FnMut() -> T) -> f64 {
     let times = (0..10).map(|_| {
@@ -29,16 +29,29 @@ fn main() -> zg_core::Result<()> {
             best_ms(|| Library::open(path.clone()))
         );
         let user = UserData::default();
-        for sort_by in [SortBy::Taken, SortBy::Name, SortBy::Size] {
+        let time = |sort_by, search: &[Term]| {
             let query = Query {
                 sort_by,
                 descending: true,
                 filter: Filter::All,
                 folder: None,
+                search: search.to_vec(),
             };
-            let time = best_ms(|| View::new(snapshot.clone(), query, &zone, &user).rows(4));
-            println!("  {:10} {time:6.1} ms", format!("{sort_by:?}"));
+            best_ms(|| View::new(snapshot.clone(), query.clone(), &zone, &user).rows(4))
+        };
+        for sort_by in [SortBy::Taken, SortBy::Name, SortBy::Size] {
+            println!(
+                "  {:10} {:6.1} ms",
+                format!("{sort_by:?}"),
+                time(sort_by, &[])
+            );
         }
+        let search = Term {
+            text: "1".into(),
+            months: 1,
+            ..Term::default()
+        };
+        println!("  Search     {:6.1} ms", time(SortBy::Taken, &[search]));
     }
     std::fs::remove_dir_all(&dir).expect("temporary folder");
     Ok(())

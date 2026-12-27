@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -51,9 +52,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -97,6 +101,7 @@ import com.zetilace.gallery.ui.library.columnOptions
 import com.zetilace.gallery.ui.library.rememberLibraryGridState
 import com.zetilace.gallery.ui.permission.PermissionScreen
 import com.zetilace.gallery.ui.permission.rememberAccessRequester
+import com.zetilace.gallery.ui.search.SearchScreen
 import com.zetilace.gallery.ui.theme.ZetilaceTheme
 import com.zetilace.gallery.ui.trash.DeleteDialog
 import com.zetilace.gallery.ui.trash.TrashScreen
@@ -106,6 +111,7 @@ import kotlinx.coroutines.launch
 private enum class Tab(@param:StringRes val title: Int, val icon: ImageVector) {
     Library(R.string.library_title, ZetilaceIcons.Library),
     Albums(R.string.albums_title, ZetilaceIcons.Albums),
+    Search(R.string.search_title, ZetilaceIcons.Search),
 }
 
 private val BarShape = RoundedCornerShape(28.dp)
@@ -124,6 +130,7 @@ fun HomeScreen(
     val albumFilter by library.albumFilter.collectAsStateWithLifecycle()
     val libraryState by library.state.collectAsStateWithLifecycle()
     val album by library.album.collectAsStateWithLifecycle()
+    val found by library.found.collectAsStateWithLifecycle()
     val albumsContent by albums.content.collectAsStateWithLifecycle()
     LifecycleResumeEffect(library) {
         library.refreshZone()
@@ -133,6 +140,7 @@ fun HomeScreen(
     val requester = rememberAccessRequester()
     var tab by rememberSaveable { mutableStateOf(Tab.Library) }
     val libraryGrid = rememberLibraryGridState()
+    val foundGrid = rememberLibraryGridState()
     val albumList = rememberLazyGridState()
     val albumGrid = album?.let { key(it.folder) { rememberLibraryGridState() } }
     val insets = stableInsets.asPaddingValues()
@@ -152,11 +160,20 @@ fun HomeScreen(
     // The grid on screen, if there is one.
     val shown = when {
         tab == Tab.Library -> libraryState
+        tab == Tab.Search -> found
         inTrash -> null
         else -> album?.library
     }
-    val shownGrid = if (tab == Tab.Library) libraryGrid else albumGrid
-    val selection = if (tab == Tab.Library) library.selection else library.albumSelection
+    val shownGrid = when (tab) {
+        Tab.Library -> libraryGrid
+        Tab.Search -> foundGrid
+        Tab.Albums -> albumGrid
+    }
+    val selection = when (tab) {
+        Tab.Library -> library.selection
+        Tab.Search -> library.searchSelection
+        Tab.Albums -> library.albumSelection
+    }
     val isSelecting = selection.isActive && shown is LibraryUiState.Content
     val canChange = when (val state = libraryState) {
         is LibraryUiState.Content -> state.access == MediaAccess.Full
@@ -174,13 +191,14 @@ fun HomeScreen(
             isSelecting -> selection.clear()
             inTrash && trash.selected.isNotEmpty() -> trash.clear()
             inTrash -> isTrashOpen = false
-            album != null -> library.openAlbum(null)
+            tab == Tab.Albums && album != null -> library.openAlbum(null)
             else -> tab = Tab.Library
         }
     }
     AfterStart(files.started) {
         library.selection.clear()
         library.albumSelection.clear()
+        library.searchSelection.clear()
         trash.clear()
     }
 
@@ -199,6 +217,7 @@ fun HomeScreen(
     val sort = { sortBy: SortBy, isDescending: Boolean ->
         store.change { it.copy(sortBy = sortBy, isDescending = isDescending) }
     }
+    val focus = LocalFocusManager.current
     val nothingFiltered = stringResource(R.string.filter_empty)
 
     val content = @Composable { bottomPadding: Dp ->
@@ -219,6 +238,26 @@ fun HomeScreen(
                     GridMenu(filter, chosen, library::setFilter, sort)
                 },
             )
+        } else if (tab == Tab.Search) {
+            SearchScreen(library.searchText, foundGrid, library::search) {
+                LibraryScreen(
+                    state = found ?: LibraryUiState.Loading,
+                    requester = requester,
+                    gridState = foundGrid,
+                    selection = library.searchSelection,
+                    bottomPadding = bottomPadding,
+                    onRetry = library::retry,
+                    onWidthChange = setWidth,
+                    onFavorite = library::setFavorites,
+                    onOpen = { volume, id ->
+                        focus.clearFocus()
+                        open(volume, id)
+                    },
+                    title = stringResource(R.string.search_results),
+                    emptyText = stringResource(R.string.search_none),
+                    topInset = 0.dp,
+                )
+            }
         } else if (inTrash) {
             val trashed by trash.files.collectAsStateWithLifecycle()
             TrashScreen(
@@ -290,28 +329,26 @@ fun HomeScreen(
             )
         }
     }
-    val buttons = @Composable {
+    val hasActions = isSelecting || inTrash && trash.selected.isNotEmpty()
+    val actions = @Composable {
         if (isSelecting) {
             SelectionActions(selection, pick, delete)
-        } else if (inTrash && trash.selected.isNotEmpty()) {
+        } else {
             ActionButton(ZetilaceIcons.Restore, R.string.trash_restore, isEnabled = true) {
                 files.restore(trash.selectedFiles())
             }
             ActionButton(ZetilaceIcons.Trash, R.string.trash_delete, isEnabled = true) {
                 trash.askToDelete(trash.selectedFiles())
             }
-        } else {
-            Tab.entries.forEach {
-                TabButton(it, it == tab) {
-                    // A second tap leads back to all albums.
-                    if (tab == Tab.Albums && it == tab) {
-                        library.openAlbum(null)
-                        isTrashOpen = false
-                    }
-                    tab = it
-                }
-            }
         }
+    }
+    val openTab = { new: Tab ->
+        // A second tap leads back to all albums.
+        if (tab == Tab.Albums && new == tab) {
+            library.openAlbum(null)
+            isTrashOpen = false
+        }
+        tab = new
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -335,10 +372,10 @@ fun HomeScreen(
                                 stableInsets.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical),
                             )
                             .padding(8.dp)
-                            .then(if (isSelecting) Modifier else Modifier.selectableGroup()),
+                            .then(if (hasActions) Modifier else Modifier.selectableGroup()),
                         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
                     ) {
-                        buttons()
+                        if (hasActions) actions() else Tab.entries.forEach { TabButton(it, it == tab, openTab) }
                     }
                     Box(Modifier.weight(1f).fillMaxHeight().consumeWindowInsets(start)) { content(bottomPadding) }
                 }
@@ -352,13 +389,25 @@ fun HomeScreen(
                             stableInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
                         )
                         .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .clip(BarShape)
-                        .background(ZetilaceTheme.colors.surface.copy(alpha = 0.92f))
-                        .padding(4.dp)
-                        .then(if (isSelecting) Modifier else Modifier.selectableGroup()),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        .then(if (hasActions) Modifier else Modifier.selectableGroup()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    buttons()
+                    Row(
+                        modifier = Modifier
+                            .clip(BarShape)
+                            .background(ZetilaceTheme.colors.surface.copy(alpha = 0.92f))
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (hasActions) {
+                            actions()
+                        } else {
+                            TabButton(Tab.Library, tab == Tab.Library, openTab)
+                            TabButton(Tab.Albums, tab == Tab.Albums, openTab)
+                        }
+                    }
+                    if (!hasActions) SearchButton(tab == Tab.Search) { openTab(Tab.Search) }
                 }
             }
         }
@@ -523,13 +572,35 @@ private fun ActionButton(icon: ImageVector, @StringRes label: Int, isEnabled: Bo
 }
 
 @Composable
-private fun TabButton(tab: Tab, isSelected: Boolean, onClick: () -> Unit) {
+private fun SearchButton(isSelected: Boolean, onClick: () -> Unit) {
+    val colors = ZetilaceTheme.colors
+    val label = stringResource(R.string.search_title)
+    Box(
+        modifier = Modifier
+            .size(56.dp)
+            .clip(CircleShape)
+            .background(if (isSelected) colors.surfaceSubtle else colors.surface.copy(alpha = 0.92f))
+            .selectable(selected = isSelected, role = Role.Tab, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = ZetilaceIcons.Search,
+            contentDescription = null,
+            modifier = Modifier.size(24.dp),
+            tint = if (isSelected) colors.accent else colors.textPrimary,
+        )
+    }
+}
+
+@Composable
+private fun TabButton(tab: Tab, isSelected: Boolean, onClick: (Tab) -> Unit) {
     val colors = ZetilaceTheme.colors
     Column(
         modifier = Modifier
             .clip(ButtonShape)
             .background(if (isSelected) colors.surfaceSubtle else colors.surface.copy(alpha = 0f))
-            .selectable(selected = isSelected, role = Role.Tab, onClick = onClick)
+            .selectable(selected = isSelected, role = Role.Tab) { onClick(tab) }
             .widthIn(min = 96.dp)
             .heightIn(min = 48.dp)
             .padding(horizontal = 16.dp, vertical = 4.dp),

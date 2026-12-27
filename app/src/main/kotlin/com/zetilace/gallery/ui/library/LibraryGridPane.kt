@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -104,6 +103,7 @@ internal fun LibraryGridPane(
     requester: AccessRequester,
     state: LibraryGridState,
     selection: SelectionState,
+    topInset: Dp,
     bottomPadding: Dp,
     title: String,
     onBack: (() -> Unit)?,
@@ -124,7 +124,6 @@ internal fun LibraryGridPane(
     DisposableEffect(state) {
         onDispose { state.scale = 1f }
     }
-    val topInset = stableInsets.asPaddingValues().calculateTopPadding()
     val labels = rememberDayLabels()
     var isDrawn by remember { mutableStateOf(false) }
     ReportDrawnWhen { isDrawn }

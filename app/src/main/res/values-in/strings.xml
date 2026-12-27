@@ -215,4 +215,11 @@
     <plurals name="job_deleted">
         <item quantity="other">%1$s item dihapus permanen</item>
     </plurals>
+
+    <string name="search_title">Cari</string>
+    <string name="search_hint">Nama, tanggal, video…</string>
+    <string name="search_help">Cari menurut nama file atau folder, menurut foto, video, atau GIF, atau menurut bulan dan tahun, misalnya “mei 2024”.</string>
+    <string name="search_none">Tidak ada yang cocok. Coba kata yang lebih sedikit atau lebih pendek.</string>
+    <string name="search_clear">Hapus pencarian</string>
+    <string name="search_results">Hasil</string>
 </resources>

@@ -233,4 +233,11 @@
         <item quantity="one">%1$s item deleted forever</item>
         <item quantity="other">%1$s items deleted forever</item>
     </plurals>
+
+    <string name="search_title">Search</string>
+    <string name="search_hint">Names, dates, videos…</string>
+    <string name="search_help">Search by the name of a file or folder, by photo, video or GIF, or by month and year, such as “may 2024”.</string>
+    <string name="search_none">Nothing found. Try fewer or shorter words.</string>
+    <string name="search_clear">Clear search</string>
+    <string name="search_results">Results</string>
 </resources>

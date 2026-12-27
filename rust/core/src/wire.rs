@@ -169,6 +169,7 @@ mod tests {
             descending: true,
             filter: Filter::All,
             folder: None,
+            search: Vec::new(),
         };
         let zone = TimeZone::new(Vec::new()).unwrap();
         let mut user = UserData::default();

@@ -3,6 +3,7 @@ use std::sync::Arc;
 use crate::error::{IndexError, Result};
 use crate::model::Kind;
 use crate::natural::NameKeys;
+use crate::search::{Search, Term};
 use crate::snapshot::Snapshot;
 use crate::user::UserData;
 
@@ -24,7 +25,7 @@ pub enum Filter {
     Favorites,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Query {
     pub sort_by: SortBy,
     pub descending: bool,
@@ -32,6 +33,8 @@ pub struct Query {
     /// Index of the only folder to show, or `None` for all that are not hidden. Unknown folders are
     /// empty.
     pub folder: Option<u32>,
+    /// Only items that match all of them.
+    pub search: Vec<Term>,
 }
 
 /// UTC offsets of the device time zone: `(from_utc_ms, offset_ms)`, sorted by time.
@@ -47,7 +50,7 @@ impl TimeZone {
     }
 
     /// Days since 1970-01-01 in local time.
-    fn local_day(&self, ms: i64) -> i32 {
+    pub(crate) fn local_day(&self, ms: i64) -> i32 {
         let after = self.0.partition_point(|(from, _)| *from <= ms);
         let offset = match after.checked_sub(1) {
             Some(at) => self.0[at].1,
@@ -87,6 +90,7 @@ impl View {
         let hidden = user.hidden_in(&snapshot);
         let favorites = user.favorites_in(&snapshot);
         let is_favorite = |at: u32| favorites.get(at as usize).copied().unwrap_or(false);
+        let mut search = Search::new(&snapshot, zone, &query.search);
         let mut order: Vec<u32> = (0..snapshot.len() as u32)
             .filter(|&at| match query.folder {
                 Some(folder) => snapshot.folder[at as usize] == folder,
@@ -101,6 +105,7 @@ impl View {
                     Filter::Favorites => is_favorite(at),
                 }
             })
+            .filter(|&at| search.matches(at))
             .collect();
 
         // Snapshots are ordered by id, so the index is a stable second key.
@@ -246,6 +251,7 @@ mod tests {
         descending: true,
         filter: Filter::All,
         folder: None,
+        search: Vec::new(),
     };
 
     fn utc() -> TimeZone {

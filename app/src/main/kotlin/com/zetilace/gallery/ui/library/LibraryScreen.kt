@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,6 +33,7 @@ import com.zetilace.gallery.ui.permission.AccessNotice
 import com.zetilace.gallery.ui.permission.AccessRequester
 import com.zetilace.gallery.ui.theme.ZetilaceTheme
 
+/** [topInset] is the space taken by the system above the screen. */
 @Composable
 internal fun LibraryScreen(
     state: LibraryUiState,
@@ -46,6 +48,7 @@ internal fun LibraryScreen(
     title: String = stringResource(R.string.library_title),
     emptyText: String = stringResource(R.string.library_empty),
     onBack: (() -> Unit)? = null,
+    topInset: Dp = stableInsets.asPaddingValues().calculateTopPadding(),
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     // Measured in every state, so that the grid is laid out for this screen from the start.
@@ -77,6 +80,7 @@ internal fun LibraryScreen(
             requester = requester,
             state = gridState,
             selection = selection,
+            topInset = topInset,
             bottomPadding = bottomPadding,
             title = title,
             onBack = onBack,

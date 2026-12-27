@@ -17,7 +17,7 @@ use jni::{Env, EnvUnowned};
 use registry::Registry;
 use zg_core::{
     Existing, Filter, Library, Query, SortBy, Stamp, Sync, TimeZone, UserStore, View, missing_ids,
-    stale_ids, wire,
+    read_terms, stale_ids, wire,
 };
 
 static LIBRARIES: Registry<Library> = Registry::new();
@@ -307,6 +307,7 @@ pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativePaths<'lo
 
 /// Shows only the folder at a path relative to its volume, unless `volume` is null. `zone` holds
 /// `from UTC milliseconds, offset milliseconds` pairs. `user` is 0 if the user data cannot be read.
+/// `search` holds the terms for [`read_terms`].
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeViewOpen<'local>(
     mut env: EnvUnowned<'local>,
@@ -319,6 +320,7 @@ pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeViewOpen<
     volume: JByteArray<'local>,
     folder: JByteArray<'local>,
     zone: JLongArray<'local>,
+    search: JByteArray<'local>,
 ) -> jlong {
     env.with_env(|env| -> Result<_> {
         let snapshot = LIBRARIES.get(library)?.current().snapshot;
@@ -345,6 +347,8 @@ pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeViewOpen<
                 _ => return Err(BridgeError::Argument("unknown filter")),
             },
             folder,
+            search: read_terms(&env.convert_byte_array(&search)?)
+                .ok_or(BridgeError::Argument("incomplete search"))?,
         };
         let values = longs(env, &zone)?;
         let (offsets, []) = values.as_chunks::<2>() else {

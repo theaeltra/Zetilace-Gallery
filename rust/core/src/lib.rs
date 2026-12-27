@@ -12,6 +12,7 @@ mod model;
 mod natural;
 pub mod ops;
 mod scan;
+mod search;
 mod snapshot;
 mod sync;
 #[doc(hidden)]
@@ -24,6 +25,7 @@ pub use album::{Album, albums};
 pub use error::{IndexError, Result};
 pub use library::{Library, Published};
 pub use model::{Kind, Meta, NO_DATE};
+pub use search::{Term, read_terms};
 pub use snapshot::{Folder, Snapshot, Volume};
 pub use sync::{Existing, Stamp, Sync, missing_ids, path_hash, stale_ids};
 pub use user::{Place, UserData, UserStore};

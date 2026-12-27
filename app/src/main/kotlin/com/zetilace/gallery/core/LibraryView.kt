@@ -17,13 +17,14 @@ data class FolderRef(val volume: String, val path: String) : Serializable {
     val name: String get() = path.substringAfterLast('/')
 }
 
-/** Without a [folder], everything outside of hidden folders is shown. */
+/** Without a [folder], everything outside of hidden folders is shown. Items have to match all terms of [search]. */
 data class LibraryQuery(
     val sortBy: SortBy = SortBy.Taken,
     val descending: Boolean = true,
     val filter: MediaFilter = MediaFilter.All,
     val folder: FolderRef? = null,
     val zone: ZoneId = ZoneId.systemDefault(),
+    val search: List<SearchTerm> = emptyList(),
 )
 
 /** Items in display order, as written by `wire.rs`. */
@@ -110,6 +111,7 @@ class LibraryView private constructor(private val handle: Long) : AutoCloseable 
                 query.folder?.volume?.encodeToByteArray(),
                 query.folder?.path?.encodeToByteArray(),
                 zoneOffsets(query.zone),
+                writeTerms(query.search),
             ),
         )
     }
