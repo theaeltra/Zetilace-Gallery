@@ -60,6 +60,9 @@ internal class LibrarySync(private val library: Long) : AutoCloseable {
         }
     }
 
+    /** Adds all media found in the folders of a volume that MediaStore does not know. */
+    fun scan(volume: Int) = NativeCore.nativeSyncScan(handle, volume)
+
     /** Everything on the volume was added. Known items that were not are removed. */
     fun finishAll(volume: Int, version: String, generation: Long) {
         flush()

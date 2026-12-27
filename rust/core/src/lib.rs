@@ -10,6 +10,7 @@ mod library;
 mod model;
 mod natural;
 pub mod ops;
+mod scan;
 mod snapshot;
 mod sync;
 #[doc(hidden)]

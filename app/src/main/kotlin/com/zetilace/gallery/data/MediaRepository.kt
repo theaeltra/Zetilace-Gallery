@@ -15,6 +15,7 @@ import com.zetilace.gallery.core.LibraryView
 import com.zetilace.gallery.core.MediaLibrary
 import com.zetilace.gallery.core.NativeCore
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +55,7 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
 
     private val library = CompletableDeferred<MediaLibrary>()
     private val requests = Channel<Unit>(Channel.CONFLATED)
+    private val isFullSyncWanted = AtomicBoolean()
     private var started = false
     private var visibleActivities = 0
 
@@ -65,6 +67,7 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
 
     private val mounts = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            isFullSyncWanted.set(true)
             requests.trySend(Unit)
         }
     }
@@ -93,8 +96,9 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
         }
     }
 
-    /** Checks permissions again. They can change whenever the app is not in front. */
+    /** Checks permissions and media again. Both can change whenever the app is not in front. */
     fun refresh() {
+        isFullSyncWanted.set(true)
         _access.value = currentMediaAccess(context)
         requests.trySend(Unit)
     }
@@ -143,7 +147,8 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
                     sync.addNewest()
                     if (library.count > 0) publish()
                 }
-                status = if (sync.run(access)) SyncStatus.Done else SyncStatus.Failed
+                val isFull = isFullSyncWanted.getAndSet(false)
+                status = if (sync.run(access, isFull)) SyncStatus.Done else SyncStatus.Failed
             } catch (e: RuntimeException) {
                 Log.e(TAG, "Sync failed", e)
                 status = SyncStatus.Failed

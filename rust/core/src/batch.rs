@@ -58,16 +58,21 @@ impl Batch {
             if path.is_empty() || path.ends_with('/') {
                 continue;
             }
-            let start = self.paths.len();
-            self.paths.push_str(path);
-            self.items.push(BatchItem {
-                meta,
-                start,
-                split: start + path.rfind('/').unwrap_or(0),
-                end: self.paths.len(),
-            });
+            self.push(meta, path);
         }
         Ok(())
+    }
+
+    /// `path` is relative to the volume root and ends with a file name.
+    pub fn push(&mut self, meta: Meta, path: &str) {
+        let start = self.paths.len();
+        self.paths.push_str(path);
+        self.items.push(BatchItem {
+            meta,
+            start,
+            split: start + path.rfind('/').unwrap_or(0),
+            end: self.paths.len(),
+        });
     }
 
     /// Yields `(meta, folder, name)`.

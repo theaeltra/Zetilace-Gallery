@@ -23,6 +23,7 @@ internal object NativeCore {
     @JvmStatic external fun nativeSyncBegin(): Long
     @JvmStatic external fun nativeSyncVolume(sync: Long, name: ByteArray, root: ByteArray): Int
     @JvmStatic external fun nativeSyncAdd(sync: Long, volume: Int, records: ByteBuffer, length: Int): Int
+    @JvmStatic external fun nativeSyncScan(sync: Long, volume: Int)
     @JvmStatic external fun nativeSyncFinish(
         sync: Long,
         volume: Int,

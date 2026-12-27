@@ -98,17 +98,14 @@ pub(super) fn largest_file(folder: &Path) -> u64 {
     }
 }
 
-/// Apps see a card as `/storage/<id>`, while the real file system is mounted elsewhere under the
-/// same id.
+/// Apps see a card as `/storage/<id>`, while the real file system is mounted at
+/// `/mnt/media_rw/<id>`. USB drives have only the latter.
 fn is_fat(mounts: &str, folder: &Path) -> bool {
-    let mut parts = folder.components();
-    let id = match (parts.next(), parts.next(), parts.next()) {
-        (
-            Some(Component::RootDir),
-            Some(Component::Normal(storage)),
-            Some(Component::Normal(id)),
-        ) if storage == "storage" => id,
-        _ => return false,
+    let place = folder
+        .strip_prefix("/storage")
+        .or_else(|_| folder.strip_prefix("/mnt/media_rw"));
+    let Ok(Some(Component::Normal(id))) = place.map(|place| place.components().next()) else {
+        return false;
     };
     mounts.lines().any(|line| {
         let mut fields = line.split(' ').skip(1);
@@ -130,6 +127,8 @@ mod tests {
             /dev/block/vold/public:8,1 /mnt/media_rw/ABCD-0000 exfat rw 0 0\n\
             /dev/block/a /firmware vfat ro 0 0\nbroken";
         assert!(is_fat(mounts, Path::new("/storage/1234-5678/DCIM/Camera")));
+        assert!(is_fat(mounts, Path::new("/mnt/media_rw/1234-5678")));
+        assert!(!is_fat(mounts, Path::new("/mnt/media_rw/ABCD-0000/DCIM")));
         assert!(!is_fat(mounts, Path::new("/storage/ABCD-0000/DCIM")));
         assert!(!is_fat(mounts, Path::new("/storage/emulated/0/DCIM")));
         assert!(!is_fat(mounts, Path::new("/firmware")));

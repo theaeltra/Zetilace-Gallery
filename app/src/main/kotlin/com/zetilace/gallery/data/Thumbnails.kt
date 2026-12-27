@@ -5,6 +5,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Matrix
+import android.media.ThumbnailUtils
 import android.net.Uri
 import android.os.Build
 import android.os.CancellationSignal
@@ -27,6 +28,7 @@ import coil3.request.ImageRequest
 import coil3.request.Options
 import coil3.size.Precision
 import com.zetilace.gallery.core.MediaKind
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
@@ -60,6 +62,7 @@ enum class ThumbSize(val px: Int) {
 
 /** Where the original of a library item can be read. */
 fun mediaUri(volume: String, id: Long, kind: MediaKind): Uri {
+    if (isScannedVolume(volume)) return FilesProvider.uri(volume, id)
     // Older versions keep all volumes in one collection.
     val store = if (Build.VERSION.SDK_INT >= 29) volume else "external"
     val collection = if (kind == MediaKind.Video) {
@@ -125,7 +128,29 @@ private class ThumbFetcher(
         continuation.invokeOnCancellation { signal.cancel() }
         val size = Size(thumb.size.px, thumb.size.px)
         val uri = mediaUri(thumb.volume, thumb.id, thumb.kind)
-        continuation.resumeWith(runCatching { resolver.loadThumbnail(uri, size, signal) })
+        val result = runCatching {
+            if (isScannedVolume(thumb.volume)) {
+                loadFromFile(uri, size, signal)
+            } else {
+                resolver.loadThumbnail(uri, size, signal)
+            }
+        }
+        continuation.resumeWith(result)
+    }
+
+    @RequiresApi(29)
+    private fun loadFromFile(uri: Uri, size: Size, signal: CancellationSignal): Bitmap {
+        @Suppress("DEPRECATION")
+        val columns = arrayOf(MediaStore.MediaColumns.DATA)
+        val path = resolver.query(uri, columns, null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+        val file = File(path ?: throw IOException("File is gone"))
+        return if (thumb.kind == MediaKind.Video) {
+            ThumbnailUtils.createVideoThumbnail(file, size, signal)
+        } else {
+            ThumbnailUtils.createImageThumbnail(file, size, signal)
+        }
     }
 
     @Suppress("DEPRECATION")

@@ -198,6 +198,20 @@ pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeSyncAdd<'
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+/// Adds all media found in the folders of a volume.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeSyncScan<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    sync: jlong,
+    volume: jint,
+) {
+    env.with_env(|_env| -> Result<_> {
+        with_sync(sync, |sync| Ok(sync.scan(volume_index(volume)?)?))
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
 /// Without `retained` ids, everything known about the volume is replaced. Otherwise the records
 /// are the changes made after generation `since`.
 #[unsafe(no_mangle)]

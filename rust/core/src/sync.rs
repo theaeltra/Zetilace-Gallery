@@ -1,7 +1,9 @@
 use std::collections::HashMap;
+use std::path::Path;
 
 use crate::batch::Batch;
 use crate::error::{IndexError, Result};
+use crate::scan::scan;
 use crate::snapshot::{NewItem, Snapshot, Volume};
 
 /// What happens to the items already known for a volume.
@@ -51,6 +53,18 @@ impl Sync {
     /// Adds new or changed items, encoded as described in `batch`.
     pub fn add(&mut self, volume: usize, records: &[u8]) -> Result<usize> {
         self.get(volume)?.batch.extend(records)
+    }
+
+    /// Adds all media found in the folders of a volume, for volumes that MediaStore does not know.
+    pub fn scan(&mut self, volume: usize) -> Result<()> {
+        let volume = self.get(volume)?;
+        let batch = &mut volume.batch;
+        scan(Path::new(&volume.root), |meta, path| batch.push(meta, path)).map_err(|source| {
+            IndexError::Io {
+                op: "scan storage",
+                source,
+            }
+        })
     }
 
     /// Marks a volume as completely read.

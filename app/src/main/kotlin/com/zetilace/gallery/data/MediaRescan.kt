@@ -16,9 +16,12 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Tells MediaStore that files at [paths] were created, moved away or replaced. */
+/** Tells MediaStore that files at [paths] were created, moved away or replaced, unless it ignores their volume. */
 internal suspend fun rescan(context: Context, paths: Collection<String>) = withContext(Dispatchers.IO) {
-    val (present, gone) = paths.distinct().partition { File(it).exists() }
+    val roots = mediaVolumes(context).filter { it.isScanned }.map { it.root + "/" }
+    val (present, gone) = paths.distinct()
+        .filter { path -> roots.none { path.startsWith(it) } }
+        .partition { File(it).exists() }
     // Before Android 11, scanning a missing file leaves its row behind.
     val scanned = if (Build.VERSION.SDK_INT < 30) {
         forget(context, gone)

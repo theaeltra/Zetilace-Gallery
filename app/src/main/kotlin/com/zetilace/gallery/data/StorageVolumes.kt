@@ -5,31 +5,50 @@ import android.os.Build
 import android.os.Environment
 import android.os.storage.StorageManager
 import android.provider.MediaStore
+import androidx.annotation.RequiresApi
 import java.io.File
 
-/** [name] is the MediaStore volume name. It stays the same when the volume is mounted elsewhere. */
-data class MediaVolume(val name: String, val root: String)
-
-/** Mounted volumes that MediaStore knows about. */
-internal fun mediaVolumes(context: Context): List<MediaVolume> {
-    val volumes = if (Build.VERSION.SDK_INT >= 30) {
-        val manager = context.getSystemService(StorageManager::class.java)
-        manager.storageVolumes.mapNotNull { volume ->
-            val name = volume.mediaStoreVolumeName ?: return@mapNotNull null
-            val root = volume.directory ?: return@mapNotNull null
-            MediaVolume(name, root.path)
-        }
-    } else {
-        legacyVolumes(context)
-    }
-    if (Build.VERSION.SDK_INT < 29) return volumes
-    val known = MediaStore.getExternalVolumeNames(context)
-    return volumes.filter { it.name in known }
+/**
+ * [name] is the MediaStore volume name, or starts with [SCANNED] if MediaStore does not know the volume. It stays the
+ * same when the volume is mounted elsewhere.
+ */
+data class MediaVolume(val name: String, val root: String) {
+    val isScanned: Boolean get() = isScannedVolume(name)
 }
+
+/** True for volumes that this app searches by itself, such as USB drives. */
+internal fun isScannedVolume(name: String): Boolean = name.startsWith(SCANNED)
+
+/** Mounted volumes that this app can read. */
+internal fun mediaVolumes(context: Context): List<MediaVolume> {
+    if (Build.VERSION.SDK_INT < 29) return legacyVolumes(context)
+    val known = MediaStore.getExternalVolumeNames(context)
+    if (Build.VERSION.SDK_INT < 30) return legacyVolumes(context).filter { it.name in known }
+    val volumes = context.getSystemService(StorageManager::class.java).storageVolumes.mapNotNull { volume ->
+        val root = volume.directory?.path ?: return@mapNotNull null
+        val name = volume.mediaStoreVolumeName
+        when {
+            // MediaStore only reads storage that is visible to all apps. USB drives are mounted elsewhere.
+            name == null || !root.startsWith("/storage/") -> scannedVolume(volume.uuid ?: File(root).name, root)
+            name in known -> MediaVolume(name, root)
+            else -> null
+        }
+    }
+    return volumes + TestData.volumes(context).mapNotNull { scannedVolume(it.name, it.path) }
+}
+
+@RequiresApi(30)
+private fun scannedVolume(id: String, root: String): MediaVolume? =
+    MediaVolume(SCANNED + id, root).takeIf { Environment.isExternalStorageManager() && File(root).canRead() }
 
 /** Name of the storage as shown in the system settings. */
 internal fun volumeLabel(context: Context, root: String): String {
-    val volume = context.getSystemService(StorageManager::class.java).getStorageVolume(File(root))
+    val manager = context.getSystemService(StorageManager::class.java)
+    val volume = if (Build.VERSION.SDK_INT >= 30) {
+        manager.storageVolumes.find { it.directory?.path == root }
+    } else {
+        manager.getStorageVolume(File(root))
+    }
     return volume?.getDescription(context) ?: File(root).name
 }
 
@@ -45,6 +64,8 @@ private fun legacyVolumes(context: Context): List<MediaVolume> {
         }
     }
 }
+
+private const val SCANNED = "files:"
 
 /** Same as `MediaStore.VOLUME_EXTERNAL_PRIMARY`, which needs Android 10. */
 private const val PRIMARY = "external_primary"

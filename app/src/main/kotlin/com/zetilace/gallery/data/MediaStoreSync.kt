@@ -6,6 +6,7 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.MediaStore.Files.FileColumns
 import android.util.Log
@@ -21,10 +22,13 @@ internal class MediaStoreSync(private val context: Context, private val library:
     /** Before Android 11 there are no generations, so each process starts with a full scan. */
     private val scanned = mutableSetOf<MediaVolume>()
 
+    /** When to search the volumes that MediaStore does not know again. */
+    private val nextSearch = mutableMapOf<MediaVolume, Long>()
+
     /** Adds the newest items to an empty library so that there is something to show early. */
     fun addNewest() {
         library.sync().use { sync ->
-            for (volume in mediaVolumes(context)) {
+            for (volume in mediaVolumes(context).filter { !it.isScanned }) {
                 val index = sync.volume(volume.name, volume.root)
                 keepOnFailure(volume) {
                     query(volume, DETAILS, limit = NEWEST) { addAll(it, sync, index, volume) }
@@ -34,20 +38,24 @@ internal class MediaStoreSync(private val context: Context, private val library:
         }
     }
 
-    /** Returns false if some volumes could not be read. Their items stay as they were. */
-    fun run(access: MediaAccess): Boolean {
+    /**
+     * Returns false if some volumes could not be read. Their items stay as they were. Volumes that MediaStore does not
+     * know are searched at most every few seconds, unless [isFull] is set.
+     */
+    fun run(access: MediaAccess, isFull: Boolean): Boolean {
         var complete = true
         val volumes = mediaVolumes(context)
         // Storage is not ready yet, for example right after a restart.
         if (volumes.isEmpty()) return false
+        nextSearch.keys.retainAll(volumes.toSet())
         library.sync().use { sync ->
             for (volume in volumes) {
                 val index = sync.volume(volume.name, volume.root)
                 complete = complete and keepOnFailure(volume) {
-                    if (Build.VERSION.SDK_INT >= 30) {
-                        scanByGeneration(sync, index, volume, access)
-                    } else {
-                        scanByStamp(sync, index, volume)
+                    when {
+                        volume.isScanned -> search(sync, index, volume, isFull)
+                        Build.VERSION.SDK_INT >= 30 -> scanByGeneration(sync, index, volume, access)
+                        else -> scanByStamp(sync, index, volume)
                     }
                 }
             }
@@ -56,6 +64,15 @@ internal class MediaStoreSync(private val context: Context, private val library:
             sync.commit(dropMissing = true)
         }
         return complete
+    }
+
+    private fun search(sync: LibrarySync, index: Int, volume: MediaVolume, isFull: Boolean) {
+        val start = SystemClock.elapsedRealtime()
+        if (!isFull && start < nextSearch.getOrDefault(volume, 0)) return
+        sync.scan(index)
+        sync.finishAll(index, BY_SEARCH, 0)
+        val end = SystemClock.elapsedRealtime()
+        nextSearch[volume] = end + maxOf((end - start) * 10, SEARCH_PAUSE_MS)
     }
 
     @RequiresApi(30)
@@ -207,6 +224,10 @@ internal class MediaStoreSync(private val context: Context, private val library:
 
         /** Version of volumes that are compared item by item, before Android 11. */
         const val BY_STAMP = "stamps"
+
+        /** Version of volumes that MediaStore does not know. */
+        const val BY_SEARCH = "files"
+        const val SEARCH_PAUSE_MS = 5000L
         const val NEWEST = 500
         const val IDS_PER_QUERY = 500
         const val NEWEST_FIRST = "${FileColumns.DATE_MODIFIED} DESC"

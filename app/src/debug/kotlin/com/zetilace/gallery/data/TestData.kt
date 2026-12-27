@@ -2,6 +2,7 @@ package com.zetilace.gallery.data
 
 import android.content.Context
 import android.os.Build
+import android.os.Environment
 import android.provider.MediaStore
 import android.provider.MediaStore.Files.FileColumns
 import com.zetilace.gallery.core.MediaKind
@@ -19,6 +20,16 @@ internal object TestData {
     private const val DAY_MS = 24 * 60 * 60 * 1000L
 
     fun isOn(context: Context): Boolean = File(context.filesDir, "test-items").exists()
+
+    /**
+     * Stands in for a USB drive, which MediaStore does not know: `UsbTest` in the shared storage, if
+     * `files/test-storage` exists.
+     */
+    fun volumes(context: Context): List<File> {
+        if (!File(context.filesDir, "test-storage").exists()) return emptyList()
+        @Suppress("DEPRECATION")
+        return listOf(File(Environment.getExternalStorageDirectory(), "UsbTest"))
+    }
 
     fun fill(context: Context, library: MediaLibrary) {
         val volume = mediaVolumes(context).first()
