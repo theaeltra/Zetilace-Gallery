@@ -65,7 +65,13 @@ internal fun LockedScreen(model: LockedViewModel, bottomPadding: Dp, onBack: () 
     if (folders.isNullOrEmpty()) {
         return MessagePane(
             title = stringResource(R.string.locked_title),
-            text = stringResource(if (folders == null) R.string.locked_loading else R.string.locked_empty),
+            text = stringResource(
+                when {
+                    folders == null -> R.string.locked_loading
+                    model.isIncomplete -> R.string.locked_incomplete
+                    else -> R.string.locked_empty
+                },
+            ),
             bottomPadding = bottomPadding,
             onBack = onBack,
         )
@@ -79,6 +85,16 @@ internal fun LockedScreen(model: LockedViewModel, bottomPadding: Dp, onBack: () 
         if (opened == null) {
             ScreenTitle(stringResource(R.string.locked_title), onBack)
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp + bottomPadding)) {
+                if (model.isIncomplete) {
+                    item(key = "incomplete") {
+                        Text(
+                            text = stringResource(R.string.locked_incomplete),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            style = ZetilaceTheme.typography.caption,
+                            color = ZetilaceTheme.colors.textSecondary,
+                        )
+                    }
+                }
                 items(folders, key = { it.path }) { folder -> FolderRow(folder) { model.open(folder) } }
             }
         } else {

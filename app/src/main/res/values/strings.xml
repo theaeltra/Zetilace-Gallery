@@ -290,9 +290,11 @@
     <string name="root_note">Only for devices with root. Shows media that apps keep in their locked folders, so that you can view and copy it. Nothing in there is changed.</string>
     <string name="root_switch">Open locked folders</string>
     <string name="root_refused">Root access was not given, so locked folders stay closed. Everything else works as before.</string>
+    <string name="root_lost">The connection to root was lost. Open the locked folders again to go on.</string>
     <string name="locked_title">Locked folders</string>
     <string name="locked_loading">Looking for media…</string>
     <string name="locked_empty">There are no photos or videos in locked folders.</string>
+    <string name="locked_incomplete">Not all locked folders could be searched, so some media may be missing.</string>
     <string name="locked_reading">Reading %1$d of %2$d…</string>
     <string name="locked_failed">Some files could not be read, or there is not enough free space to open them.</string>
 </resources>

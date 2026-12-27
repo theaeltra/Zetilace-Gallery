@@ -136,6 +136,7 @@ internal fun SettingsScreen(
             SwitchRow(R.string.root_switch, settings.isRootOn, isEnabled = !locked.isAsking, onChange = locked::turn)
             if (settings.isRootOn) {
                 SettingRow(stringResource(R.string.locked_title), value = null, onLocked)
+                if (locked.wasLost) Note(stringResource(R.string.root_lost))
             } else if (locked.wasRefused) {
                 Note(stringResource(R.string.root_refused))
             }

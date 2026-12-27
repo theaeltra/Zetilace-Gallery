@@ -269,9 +269,11 @@
     <string name="root_note">Hanya untuk perangkat yang di-root. Menampilkan media di folder terkunci milik aplikasi, supaya bisa kamu lihat dan salin. Isinya tidak diubah.</string>
     <string name="root_switch">Buka folder terkunci</string>
     <string name="root_refused">Akses root tidak diberikan, jadi folder terkunci tetap tertutup. Fitur lain berjalan seperti biasa.</string>
+    <string name="root_lost">Sambungan ke root terputus. Buka lagi folder terkunci untuk melanjutkan.</string>
     <string name="locked_title">Folder terkunci</string>
     <string name="locked_loading">Mencari media…</string>
     <string name="locked_empty">Tidak ada foto atau video di folder terkunci.</string>
+    <string name="locked_incomplete">Tidak semua folder terkunci sempat dicari, jadi sebagian media mungkin belum tampil.</string>
     <string name="locked_reading">Membaca %1$d dari %2$d…</string>
     <string name="locked_failed">Sebagian file tidak bisa dibaca, atau ruang kosong tidak cukup untuk membukanya.</string>
 </resources>

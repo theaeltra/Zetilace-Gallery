@@ -9,31 +9,49 @@ import com.zetilace.gallery.data.SettingsStore
 import com.zetilace.gallery.data.mediaVolumes
 import java.io.File
 import java.io.IOException
+import java.util.UUID
 import java.util.concurrent.Executor
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** [isComplete] is false if some places could not be searched to the end. */
+class LockedFolders(val folders: List<LockedFolder>, val isComplete: Boolean)
+
 /**
  * Reads media in `Android/data`, which Android keeps from all apps. The only place that uses root, never before the
  * user has turned it on, and never to change a file there: root writes to nothing but files in the cache of this app.
  */
-class RootFiles(private val context: Context, private val settings: SettingsStore, private val jobs: FileJobs) {
+class RootFiles(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val settings: SettingsStore,
+    private val jobs: FileJobs,
+) {
     private val cache = File(context.cacheDir, "root")
 
     /** Guards everything below. The shell runs one command at a time anyway. */
     private val turn = Mutex()
+
+    @Volatile
     private var shell: Shell? = null
     private var bases = emptyList<String>()
 
     /** What other apps and the viewer can open, with its id. */
     @Volatile
     private var shown: Pair<Long, File>? = null
+
+    /** False once root was taken away or a command took too long. Only [folders] connects again. */
+    val isConnected: Boolean get() = shell?.isAlive == true
 
     private val isOn: Boolean get() = settings.settings.value?.isRootOn == true
 
@@ -49,38 +67,55 @@ class RootFiles(private val context: Context, private val settings: SettingsStor
         turn.withLock { disconnect() }
     }
 
-    /** Null if root is off or was taken away, which turns it off. */
-    suspend fun folders(): List<LockedFolder>? = withRoot { shell ->
+    /** Asks for root again if it has to. Null if root is off or was taken away, which turns it off. */
+    suspend fun folders(): LockedFolders? = withRoot(mayAsk = true) { first ->
+        var shell = first
+        var isComplete = true
         bases = mediaVolumes(context).mapNotNull { volume ->
             lockedPlaces(volume.root).firstNotNullOfOrNull { place ->
                 read(shell, "[ -d ${quoted(place)} ] && readlink -f -- ${quoted(place)}")
             }
-        }.distinct()
-        bases.flatMap { base ->
-            val list = newFile()
+        }.filter { it.endsWith(LOCKED_FOLDER) }.distinct()
+        val folders = bases.flatMap { base ->
+            // The last search took too long.
+            if (!shell.isAlive) shell = connect() ?: return@flatMap emptyList()
+            var list: File? = null
             try {
+                list = newFile()
                 // Fails if a single folder cannot be read, but lists the others.
                 run(shell, "${findCommand(base)} > ${quoted(list.path)}", LIST_MS)
+                if (!shell.isAlive) isComplete = false
                 lockedFolders(list.readText(), base)
             } catch (e: IOException) {
                 Log.w(TAG, "Could not list $base", e)
+                isComplete = false
                 emptyList()
             } finally {
-                list.delete()
+                list?.delete()
             }
+        }
+        LockedFolders(folders, isComplete)
+    }
+
+    /** Copies [file] into the cache under its own name, without asking for root. Null if that is not possible. */
+    suspend fun fetch(file: LockedFile): File? {
+        val folder = File(cache, UUID.randomUUID().toString())
+        try {
+            return withRoot(mayAsk = false) { shell -> fetch(shell, file, folder) }
+        } catch (e: CancellationException) {
+            // Nobody gets to know about the copy.
+            withContext(NonCancellable + Dispatchers.IO) { folder.deleteRecursively() }
+            throw e
         }
     }
 
-    /** Copies [file] into the cache under its own name. Null if it cannot be read or does not fit. */
-    suspend fun fetch(file: LockedFile): File? = withRoot { shell ->
+    private suspend fun fetch(shell: Shell, file: LockedFile, folder: File): File? {
         val path = read(shell, "readlink -f -- ${quoted(file.path)}")
-        if (path == null || bases.none { isInside(path, it) }) return@withRoot null
+        if (path == null || bases.none { isInside(path, it) }) return null
         val facts = read(shell, "stat -c '%s %Y' -- ${quoted(path)}")?.split(' ')
-        val size = facts?.getOrNull(0)?.toLongOrNull() ?: return@withRoot null
-        val folder = newFile()
-        folder.delete()
+        val size = facts?.getOrNull(0)?.toLongOrNull() ?: return null
         val copy = File(folder, file.name)
-        try {
+        return try {
             // Exists before, so that it belongs to this app.
             if (!folder.mkdirs() || !copy.createNewFile() || size > cache.usableSpace - SPARE_BYTES) {
                 throw IOException("No space")
@@ -105,14 +140,21 @@ class RootFiles(private val context: Context, private val settings: SettingsStor
 
     fun shownFile(id: Long): File? = shown?.takeIf { it.first == id }?.second
 
+    /** Removes what was made available with [show]. */
+    fun hide() {
+        val file = shown?.second ?: return
+        shown = null
+        scope.launch(Dispatchers.IO) { file.parentFile?.deleteRecursively() }
+    }
+
     /** Removes fetched files, unless they are still being copied. */
-    suspend fun clean() = withContext(Dispatchers.IO) {
+    fun clean(): Job = scope.launch(Dispatchers.IO) {
         if (!jobs.isBusy) cache.deleteRecursively()
     }
 
-    private suspend fun <T> withRoot(block: suspend (Shell) -> T): T? = withContext(Dispatchers.IO) {
+    private suspend fun <T> withRoot(mayAsk: Boolean, block: suspend (Shell) -> T?): T? = withContext(Dispatchers.IO) {
         turn.withLock {
-            if (!isOn) return@withLock null
+            if (!isOn || !mayAsk && !isConnected) return@withLock null
             val shell = connect()
             if (shell == null) {
                 settings.change { it.copy(isRootOn = false) }
@@ -183,6 +225,7 @@ class RootFiles(private val context: Context, private val settings: SettingsStor
 
     private companion object {
         const val TAG = "RootFiles"
+        const val LOCKED_FOLDER = "/Android/data"
         const val ASK_S = 60L
         const val BASE_MS = 20_000L
         const val LIST_MS = 90_000L

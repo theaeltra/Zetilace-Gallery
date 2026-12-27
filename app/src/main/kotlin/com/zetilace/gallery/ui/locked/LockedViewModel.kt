@@ -23,11 +23,19 @@ class LockedViewModel(private val root: RootFiles) : ViewModel() {
     var wasRefused by mutableStateOf(false)
         private set
 
+    /** Root was lost while files were read. Opening the folders again asks for it. */
+    var wasLost by mutableStateOf(false)
+        private set
+
     var isLoading by mutableStateOf(false)
         private set
 
     /** Null until they are loaded. */
     var folders by mutableStateOf<List<LockedFolder>?>(null)
+        private set
+
+    /** Some folders are missing in [folders]. */
+    var isIncomplete by mutableStateOf(false)
         private set
 
     var opened by mutableStateOf<LockedFolder?>(null)
@@ -52,14 +60,11 @@ class LockedViewModel(private val root: RootFiles) : ViewModel() {
 
     private var reading: Job? = null
 
-    init {
-        viewModelScope.launch { root.clean() }
-    }
-
     fun turn(on: Boolean) {
         if (isAsking) return
         isAsking = true
         wasRefused = false
+        wasLost = false
         viewModelScope.launch {
             if (on) wasRefused = !root.turnOn() else root.turnOff()
             isAsking = false
@@ -71,10 +76,13 @@ class LockedViewModel(private val root: RootFiles) : ViewModel() {
         isLoading = true
         close()
         folders = null
+        wasLost = false
         viewModelScope.launch {
-            root.clean()
-            folders = root.folders()
-            wasRefused = folders == null
+            root.clean().join()
+            val found = root.folders()
+            folders = found?.folders
+            isIncomplete = found?.isComplete == false
+            wasRefused = found == null
             isLoading = false
         }
     }
@@ -95,7 +103,11 @@ class LockedViewModel(private val root: RootFiles) : ViewModel() {
     /** Removes the copies that were made to show files. */
     fun leave() {
         close()
-        viewModelScope.launch { root.clean() }
+        root.clean()
+    }
+
+    override fun onCleared() {
+        root.clean()
     }
 
     fun toggle(file: LockedFile) {
@@ -125,6 +137,7 @@ class LockedViewModel(private val root: RootFiles) : ViewModel() {
 
     fun closeViewer() {
         viewed = null
+        root.hide()
     }
 
     /** Hands over readable copies of the selected files. */
@@ -147,7 +160,18 @@ class LockedViewModel(private val root: RootFiles) : ViewModel() {
             }
             progress = null
             // Never pretends that a part is everything.
-            if (copies.size == files.size) onRead(copies) else hasFailed = true
+            if (copies.size == files.size) {
+                onRead(copies)
+                return@launch
+            }
+            root.clean()
+            if (root.isConnected) {
+                hasFailed = true
+            } else {
+                close()
+                folders = null
+                wasLost = true
+            }
         }
     }
 }

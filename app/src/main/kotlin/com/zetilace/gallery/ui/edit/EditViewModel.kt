@@ -16,6 +16,8 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 sealed interface EditState {
     data object Loading : EditState
@@ -50,13 +52,18 @@ class EditViewModel(
         private set
 
     private var work: Job? = null
-    private var saving: Job? = null
+
+    /** Copies on their way to their folder. */
+    private var saves = 0
+
+    /** One at a time, because large photos need a lot of memory. */
+    private val writing = Mutex()
 
     fun open(volume: String, id: Long) {
         work?.cancel()
         state = EditState.Loading
         work = viewModelScope.launch {
-            if (saving?.isActive != true) editor.clean()
+            if (saves == 0) editor.clean()
             val photo = media.paths(mapOf(volume to longArrayOf(id))).firstOrNull()?.let { editor.load(it) }
             state = if (photo == null) EditState.Failed else EditState.Ready(photo, PhotoEdit(photo.turn))
         }
@@ -85,22 +92,24 @@ class EditViewModel(
      */
     fun save(keep: suspend (file: String, target: String) -> Boolean) {
         val ready = state as? EditState.Ready ?: return
-        if (ready.isSaving || !ready.isChanged || saving?.isActive == true) return
+        if (ready.isSaving || !ready.isChanged) return
         val shown = ready.copy(isSaving = true)
         state = shown
         // Another photo may be open by the time this is done.
         fun show(next: EditState?) {
             if (state === shown) state = next
         }
-        saving = viewModelScope.launch {
-            // Asked first, so that nothing is lost if the answer is no.
-            if (!cardAccess.ensure(listOf(ready.photo.path))) {
-                show(ready)
-                return@launch
-            }
+        saves++
+        viewModelScope.launch {
             try {
-                val edited = editor.write(ready.photo, ready.edit)
+                // Asked first, so that nothing is lost if the answer is no.
+                if (!cardAccess.ensure(listOf(ready.photo.path))) {
+                    show(ready)
+                    return@launch
+                }
+                val edited = writing.withLock { editor.write(ready.photo, ready.edit) }
                 val isKept = keep(edited.path, "${File(ready.photo.path).parent}/${edited.name}")
+                editor.discard(edited)
                 if (!isKept) throw IOException("The copy did not reach its folder")
                 if (edited.isSmaller) notice = EditNotice.Smaller
                 show(null)
@@ -108,6 +117,8 @@ class EditViewModel(
                 Log.w(TAG, "Could not write the edited copy", e)
                 notice = EditNotice.NotSaved
                 show(ready)
+            } finally {
+                saves--
             }
         }
     }

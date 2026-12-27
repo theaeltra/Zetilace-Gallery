@@ -208,10 +208,7 @@ fun HomeScreen(
             inTrash && trash.selected.isNotEmpty() -> trash.clear()
             page == Page.Locked && locked.isSelecting -> locked.clear()
             page == Page.Locked && locked.opened != null -> locked.close()
-            page == Page.Locked -> {
-                locked.leave()
-                openedPage = Page.Settings
-            }
+            page == Page.Locked -> openedPage = Page.Settings
             page != null -> openedPage = null
             tab == Tab.Albums && album != null -> library.openAlbum(null)
             else -> tab = Tab.Library
@@ -228,6 +225,7 @@ fun HomeScreen(
     if (page == Page.Locked && locked.folders == null && !locked.isLoading) {
         SideEffect { openedPage = Page.Settings }
     }
+    if (page != Page.Locked) LaunchedEffect(Unit) { locked.leave() }
 
     var viewed by rememberSaveable { mutableStateOf<MediaRef?>(null) }
     var isFresh by remember { mutableStateOf(false) }
@@ -317,10 +315,7 @@ fun HomeScreen(
             LockedScreen(
                 model = locked,
                 bottomPadding = bottomPadding,
-                onBack = {
-                    locked.leave()
-                    openedPage = Page.Settings
-                },
+                onBack = { openedPage = Page.Settings },
             )
         } else if (opened == null || albumGrid == null) {
             AlbumsScreen(

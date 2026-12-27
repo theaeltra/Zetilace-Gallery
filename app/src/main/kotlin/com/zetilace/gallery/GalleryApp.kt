@@ -37,5 +37,5 @@ class AppContainer(context: Context) {
     val jobs = FileJobs(context, scope, media, scans, cards)
     val albums = AlbumRepository(context, scope, media, folders, scans, cards, cardAccess)
     val editor = PhotoEditor(context, jobs)
-    val root = RootFiles(context, settings, jobs)
+    val root = RootFiles(context, scope, settings, jobs)
 }

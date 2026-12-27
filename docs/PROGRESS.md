@@ -36,7 +36,7 @@ Catatan serah terima antar sesi agent. Jaga tetap pendek: tulis keadaan sekarang
 | 2026-12-28 | Sampah dibersihkan hanya jika 30 hari lewat menurut jam **dan** menurut umur yang dikumpulkan aplikasi (`trash.ages`) | Jam perangkat yang salah tidak boleh mengosongkan Sampah. Akibatnya file bisa bertahan lebih lama jika aplikasi jarang dibuka |
 | 2026-12-28 | Favorit tetap tercatat di tempat asal saat file masuk Sampah | Tandanya kembali sendiri saat file dipulihkan |
 | 2026-12-28 | Saat pindah, tanda favorit dipasang di tujuan sebelum file dipindah dan dilepas dari asal sesudah indeks menyusul | Aplikasi yang mati di tengah jalan tidak menghilangkan favorit |
-| 2026-12-28 | Hasil edit ditulis ke cache, lalu disalin dengan mesin copy yang biasa | Verifikasi, nama bentrok, dan kartu SD tidak perlu ditulis dua kali |
+| 2026-12-28 | Hasil edit ditulis ke `noBackupFilesDir/edit`, lalu disalin dengan mesin copy yang biasa | Verifikasi, nama bentrok, dan kartu SD tidak perlu ditulis dua kali |
 | 2026-12-28 | Putar dan balik JPEG tanpa potong hanya mengubah tag orientasi | Tidak ada mutu yang hilang |
 | 2026-12-28 | Bahasa: `LocaleManager` di Android 13+, konfigurasi activity di bawahnya | Tidak perlu menambah AppCompat |
 | 2026-12-28 | Root memakai libsu, hanya membaca, dan hanya lewat `root/RootFiles.kt` | Folder terkunci milik aplikasi lain tidak boleh berubah |

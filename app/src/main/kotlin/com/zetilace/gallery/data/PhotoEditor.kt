@@ -80,6 +80,11 @@ class PhotoEditor(private val context: Context, private val jobs: FileJobs) {
         }
     }
 
+    /** Call once nothing reads the file of [edited] any more. */
+    suspend fun discard(edited: EditedPhoto) = withContext(Dispatchers.IO) {
+        if (!File(edited.path).delete()) Log.w(TAG, "Could not remove an edited file")
+    }
+
     /** Removes copies that have reached their folder. */
     suspend fun clean() = withContext(Dispatchers.IO) {
         if (!jobs.isBusy) folder.deleteRecursively()
