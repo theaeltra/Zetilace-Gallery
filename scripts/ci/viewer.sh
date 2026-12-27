@@ -49,12 +49,7 @@ record_video "$album/video.mp4"
 files=("$album/large.jpg" "$album/video.mp4")
 for at in $(seq 1 10); do files+=("$album/IMG_$at.png"); done
 scan "${files[@]}"
-if [ "$sdk" -ge 30 ]; then
-    adb shell appops set --uid "$app" MANAGE_EXTERNAL_STORAGE allow
-else
-    adb shell pm grant "$app" android.permission.READ_EXTERNAL_STORAGE
-    adb shell pm grant "$app" android.permission.WRITE_EXTERNAL_STORAGE
-fi
+allow_all_files
 read -r width height <<< "$(adb shell wm size | tail -1 | tr -d '\r' | sed 's/.*: //; s/x/ /')"
 middle=$((width / 2))
 
@@ -76,6 +71,8 @@ adb shell input keyevent KEYCODE_BACK
 sleep 3
 screenshot large-zoomed
 check_alive
+# Android does not hide the location from apps with access to all files.
+if [ "$sdk" -ge 30 ]; then allow_viewing; fi
 if [ "$sdk" -ge 29 ]; then adb shell pm revoke "$app" android.permission.ACCESS_MEDIA_LOCATION; fi
 start_app
 tap_text "$large"
@@ -97,6 +94,8 @@ sleep 1
 pull_down
 wait_for_text "Change photo size"
 check_alive
+allow_all_files
+start_app
 
 echo "== 100 page changes"
 tap_text "$video"

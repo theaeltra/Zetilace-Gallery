@@ -41,21 +41,13 @@ total=$((before + 5))
 wait_for_media "$total"
 
 if [ "$sdk" -ge 30 ]; then
-    if [ "$sdk" -ge 33 ]; then
-        adb shell pm grant "$app" android.permission.READ_MEDIA_IMAGES
-        adb shell pm grant "$app" android.permission.READ_MEDIA_VIDEO
-    else
-        adb shell pm grant "$app" android.permission.READ_EXTERNAL_STORAGE
-    fi
+    allow_viewing
     start_app
     wait_for_text "$total items"
     wait_for_text "You can view your media. Allow file access to copy, move or delete it."
     screenshot library-view-only
-    adb shell appops set --uid "$app" MANAGE_EXTERNAL_STORAGE allow
-else
-    adb shell pm grant "$app" android.permission.READ_EXTERNAL_STORAGE
-    adb shell pm grant "$app" android.permission.WRITE_EXTERNAL_STORAGE
 fi
+allow_all_files
 start_app
 wait_for_text "$total items"
 if grep -qF "Allow file access" "$out/ui.xml"; then fail "Notice shown despite full access"; fi

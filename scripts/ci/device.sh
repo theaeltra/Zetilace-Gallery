@@ -91,6 +91,26 @@ start_app() {
     adb shell am start -W --activity-clear-task -n "$app/com.zetilace.gallery.MainActivity"
 }
 
+allow_all_files() {
+    if [ "$sdk" -ge 30 ]; then
+        adb shell appops set --uid "$app" MANAGE_EXTERNAL_STORAGE allow
+    else
+        adb shell pm grant "$app" android.permission.READ_EXTERNAL_STORAGE
+        adb shell pm grant "$app" android.permission.WRITE_EXTERNAL_STORAGE
+    fi
+}
+
+# From Android 11 on: photos and videos can be seen, but not changed.
+allow_viewing() {
+    adb shell appops set --uid "$app" MANAGE_EXTERNAL_STORAGE deny
+    if [ "$sdk" -ge 33 ]; then
+        adb shell pm grant "$app" android.permission.READ_MEDIA_IMAGES
+        adb shell pm grant "$app" android.permission.READ_MEDIA_VIDEO
+    else
+        adb shell pm grant "$app" android.permission.READ_EXTERNAL_STORAGE
+    fi
+}
+
 screenshot() {
     adb exec-out screencap -p > "$out/screenshots/$1.png"
 }
