@@ -71,7 +71,7 @@ jobs:
       - name: Build APK
         env:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
-        run: gradle :app:testDebugUnitTest :app:lintRelease :app:assembleRelease --stacktrace
+        run: gradle :app:testDebugUnitTest :app:lintRelease :app:assembleRelease :app:assembleDebug --stacktrace
       - name: Check APK
         env:
           REQUIRE_SIGNATURE: ${{ env.HAS_SIGNING }}
@@ -81,6 +81,11 @@ jobs:
         with:
           name: apk-release
           path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: apk-debug
+          path: app/build/outputs/apk/debug/app-x86_64-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         if: always()
@@ -95,13 +100,17 @@ jobs:
     needs: build
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: apk-release
           path: apk
+      - uses: actions/download-artifact@v8
+        with:
+          name: apk-debug
+          path: apk-debug
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -114,7 +123,9 @@ jobs:
           arch: x86_64
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash scripts/ci/smoke.sh apk/app-universal-release.apk emulator-out
+          script: |
+            bash scripts/ci/smoke.sh apk/app-universal-release.apk emulator-out
+            bash scripts/ci/scroll.sh apk-debug/app-x86_64-debug.apk emulator-out/scroll
       - uses: actions/upload-artifact@v7
         if: always()
         with:

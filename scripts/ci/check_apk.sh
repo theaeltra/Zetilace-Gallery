@@ -35,6 +35,8 @@ expected_cert="$(tr -d '[:space:]' < "$root/scripts/ci/release-cert.sha256")"
 for apk in "${apks[@]}"; do
     "$build_tools/zipalign" -c -P 16 4 "$apk" || fail "$apk is not 16 KB aligned"
 
+    unzip -l "$apk" assets/dexopt/baseline.prof > /dev/null || fail "$apk has no baseline profile"
+
     permissions="$("$build_tools/aapt2" dump permissions "$apk")"
     if grep -q 'android.permission.INTERNET' <<< "$permissions"; then
         fail "$apk requests INTERNET"
