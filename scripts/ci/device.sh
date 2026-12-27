@@ -119,3 +119,16 @@ wait_for_media() {
     done
     fail "MediaStore has $count items instead of $1"
 }
+
+# Records the screen: record_video <file>. Without movement the video would be a single frame.
+record_video() {
+    adb shell screenrecord --time-limit 5 "$1" &
+    local recording=$!
+    for _ in 1 2 3; do
+        adb shell cmd statusbar expand-notifications
+        sleep 1
+        adb shell cmd statusbar collapse
+        sleep 0.5
+    done
+    wait "$recording"
+}

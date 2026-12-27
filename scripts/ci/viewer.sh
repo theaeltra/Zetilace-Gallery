@@ -45,7 +45,7 @@ adb shell mkdir -p "$album"
 python3 scripts/ci/make_media.py "$work/media" 10
 python3 scripts/ci/make_photo.py "$work/media/large.jpg"
 adb push "$work/media/." "$album/" > /dev/null
-adb shell screenrecord --time-limit 4 "$album/video.mp4"
+record_video "$album/video.mp4"
 files=("$album/large.jpg" "$album/video.mp4")
 for at in $(seq 1 10); do files+=("$album/IMG_$at.png"); done
 scan "${files[@]}"

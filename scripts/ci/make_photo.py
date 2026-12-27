@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Writes a rotated 112 megapixel JPEG with camera and location data: make_photo.py <file>"""
 
+import os
 import sys
+from datetime import datetime, timezone
 
 from PIL import Image, ImageDraw
 from PIL.TiffImagePlugin import IFDRational
@@ -35,3 +37,7 @@ exif[0x0112] = 6
 exif[0x8769] = {0x9003: "2001:01:01 12:00:00"}
 exif[0x8825] = {1: "S", 2: degrees(6, 10, 30), 3: "E", 4: degrees(106, 49, 0)}
 photo.save(sys.argv[1], quality=85, exif=exif)
+
+# Android ignores dates without a time zone unless the file is from about the same time.
+taken = datetime(2001, 1, 1, 12, tzinfo=timezone.utc).timestamp()
+os.utime(sys.argv[1], (taken, taken))

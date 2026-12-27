@@ -50,7 +50,7 @@ adb shell cmd uimode night no
 python3 scripts/ci/make_media.py "$work/media" 12
 adb shell mkdir -p "$album"
 adb push "$work/media/." "$album/" > /dev/null
-adb shell screenrecord --time-limit 4 "$album/video.mp4" || echo "::warning::No test video"
+record_video "$album/video.mp4" || echo "::warning::No test video"
 scan
 sleep 5
 adb shell appops set --uid "$app" MANAGE_EXTERNAL_STORAGE allow
