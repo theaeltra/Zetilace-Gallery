@@ -9,7 +9,11 @@ val ciRunNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toI
 
 android {
     namespace = "com.zetilace.gallery"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "com.zetilace.gallery"

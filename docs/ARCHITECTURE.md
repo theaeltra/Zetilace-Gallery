@@ -58,7 +58,7 @@ Diperiksa 27 Desember 2026. Fase 0 wajib membuktikan kombinasi ini di CI. Setela
 | Gradle | 9.6.0 | Versi bawaan AGP 9.5 |
 | Android Gradle Plugin | 9.5.3 | Kotlin sudah menyatu, **jangan** pasang plugin `org.jetbrains.kotlin.android` |
 | Kotlin + plugin Compose | 2.5.0 | Lewat `org.jetbrains.kotlin.plugin.compose` |
-| compileSdk / targetSdk / minSdk | 37 / 36 / 26 | |
+| compileSdk / targetSdk / minSdk | 37.1 / 36 / 26 | Compose 1.13 mewajibkan compileSdk 37.1 |
 | Compose BOM | 2026.12.00 | |
 | activity-compose | 1.13.1 | |
 | lifecycle-runtime-compose | 2.11.1 | |
