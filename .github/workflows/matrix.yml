@@ -1,6 +1,6 @@
 name: Android versions
 
-# Runs the smoke, viewer and file tests on more Android versions, with the APK of an earlier CI run.
+# Runs the smoke, viewer, file and memory card tests on more Android versions, with the APK of an earlier CI run.
 on:
   workflow_dispatch:
     inputs:
@@ -15,7 +15,7 @@ permissions:
 jobs:
   emulator:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -40,6 +40,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          sdcard-path-or-size: 512M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash scripts/ci/emulator.sh apk/app-universal-release.apk emulator-out
       - uses: actions/upload-artifact@v7

@@ -102,7 +102,7 @@ jobs:
     needs: build
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -125,6 +125,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          sdcard-path-or-size: 512M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash scripts/ci/emulator.sh apk/app-universal-release.apk emulator-out apk-debug/app-x86_64-debug.apk
       - uses: actions/upload-artifact@v7
