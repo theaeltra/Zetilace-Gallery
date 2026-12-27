@@ -12,6 +12,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import com.zetilace.gallery.core.FileAction
 import com.zetilace.gallery.ui.viewer.LibraryItems
 import com.zetilace.gallery.ui.viewer.ViewerScreen
 import com.zetilace.gallery.ui.viewer.ViewerState
@@ -28,6 +29,7 @@ fun LibraryViewer(
     opened: MediaRef,
     isFresh: Boolean,
     onShow: (MediaRef) -> Unit,
+    onFiles: (FileAction, MediaRef) -> Unit,
     onClosed: () -> Unit,
 ) {
     val start = remember { grid.indexOf(opened.volume, opened.id) }
@@ -73,6 +75,7 @@ fun LibraryViewer(
             gridState.boundsOf(ref.volume, ref.id, isRtl)
         },
         onClosed = onClosed,
+        onFiles = { action -> onFiles(action, items.grid.refAt(state.pager.currentPage)) },
     )
 }
 

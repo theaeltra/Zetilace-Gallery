@@ -13,6 +13,9 @@ object ZetilaceIcons {
     private const val FRAME =
         "M4 6.5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-12a2 2 0 0 1-2-2z"
 
+    private const val FOLDER =
+        "M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"
+
     private const val SPEAKER = "M4 9.5v5h3.5l4.5 4v-13l-4.5 4z"
 
     val Library = icon("Library", "$FRAME M4 16l4.5-4.5 4 4 2.5-2.5 5 4.5 M14.5 9a1 1 0 1 0 2 0a1 1 0 1 0-2 0")
@@ -43,6 +46,16 @@ object ZetilaceIcons {
         "Repeat",
         "M5 11v-1.5a3 3 0 0 1 3-3h11 M16 3.5l3 3-3 3 M19 13v1.5a3 3 0 0 1-3 3h-11 M8 14.5l-3 3 3 3",
     )
+
+    val Select = icon("Select", "M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0 M8 12.3l2.8 2.7 5.2-5.5")
+    val Check = icon("Check", "M5.5 12.5l4.5 4.5 8.5-9.5")
+    val Close = icon("Close", "M6 6l12 12 M18 6l-12 12")
+    val Add = icon("Add", "M12 5v14 M5 12h14")
+    val Edit = icon("Edit", "M4.5 19.5l1-4.5 10.5-10.5 3.5 3.5-10.5 10.5z M13.5 7l3.5 3.5")
+    val Copy = icon("Copy", "M8.5 8.5h11v11h-11z M5.5 15.5h-1v-11h11v1")
+    val Folder = icon("Folder", FOLDER)
+    val Move = icon("Move", "$FOLDER M8.5 13.5h6.5 M12.5 11l2.5 2.5-2.5 2.5")
+    val Search = icon("Search", "M4.5 10.5a6 6 0 1 0 12 0a6 6 0 1 0-12 0 M15 15l4.5 4.5")
 
     private fun icon(name: String, path: String, autoMirror: Boolean = false): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f, autoMirror = autoMirror)

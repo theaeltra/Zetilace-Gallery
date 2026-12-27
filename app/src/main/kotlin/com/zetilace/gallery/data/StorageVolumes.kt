@@ -27,6 +27,12 @@ internal fun mediaVolumes(context: Context): List<MediaVolume> {
     return volumes.filter { it.name in known }
 }
 
+/** Name of the storage as shown in the system settings. */
+internal fun volumeLabel(context: Context, root: String): String {
+    val volume = context.getSystemService(StorageManager::class.java).getStorageVolume(File(root))
+    return volume?.getDescription(context) ?: File(root).name
+}
+
 private fun legacyVolumes(context: Context): List<MediaVolume> {
     @Suppress("DEPRECATION")
     val primary = Environment.getExternalStorageDirectory().path

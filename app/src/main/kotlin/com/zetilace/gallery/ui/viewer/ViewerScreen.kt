@@ -39,6 +39,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import coil3.SingletonImageLoader
 import coil3.memory.MemoryCache
 import com.zetilace.gallery.R
+import com.zetilace.gallery.core.FileAction
 import com.zetilace.gallery.core.MediaKind
 import com.zetilace.gallery.data.MediaThumb
 import com.zetilace.gallery.ui.theme.ZetilaceTheme
@@ -59,6 +60,7 @@ fun ViewerScreen(
     cellOf: (page: Int) -> Rect?,
     onClosed: () -> Unit,
     autoPlay: Boolean = false,
+    onFiles: ((FileAction) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val video = rememberVideoState()
@@ -131,7 +133,7 @@ fun ViewerScreen(
             val all = items()
             if (index < all.size) ViewerPage(all[index], all.key(index), state, video, scope, close)
         }
-        ViewerControls(shown, item, state, video, close)
+        ViewerControls(shown, item, state, video, onFiles, close)
     }
     if (state.showsInfo) InfoSheet(item, onDismiss = { state.showsInfo = false })
 }

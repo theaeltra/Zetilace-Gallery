@@ -5,38 +5,48 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.zetilace.gallery.ui.home.HomeRoute
+import com.zetilace.gallery.ui.albums.AlbumsViewModel
+import com.zetilace.gallery.ui.files.FilesViewModel
+import com.zetilace.gallery.ui.home.HomeScreen
 import com.zetilace.gallery.ui.library.LibraryViewModel
 import com.zetilace.gallery.ui.theme.ZetilaceTheme
 
 class MainActivity : ComponentActivity() {
-    private val media by lazy { (application as GalleryApp).container.media }
-    private val library: LibraryViewModel by viewModels {
-        viewModelFactory { initializer { LibraryViewModel(media) } }
+    private val container by lazy { (application as GalleryApp).container }
+    private val models = lazy {
+        viewModelFactory {
+            initializer { LibraryViewModel(container.media, createSavedStateHandle()) }
+            initializer { AlbumsViewModel(container.media, container.albums) }
+            initializer { FilesViewModel(container.media, container.jobs, container.albums) }
+        }
     }
+    private val library: LibraryViewModel by viewModels { models.value }
+    private val albums: AlbumsViewModel by viewModels { models.value }
+    private val files: FilesViewModel by viewModels { models.value }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            ZetilaceTheme { HomeRoute(library) }
+            ZetilaceTheme { HomeScreen(library, albums, files) }
         }
     }
 
     override fun onStart() {
         super.onStart()
-        media.onStart()
+        container.media.onStart()
     }
 
     override fun onResume() {
         super.onResume()
-        media.refresh()
+        container.media.refresh()
     }
 
     override fun onStop() {
-        media.onStop()
+        container.media.onStop()
         super.onStop()
     }
 }

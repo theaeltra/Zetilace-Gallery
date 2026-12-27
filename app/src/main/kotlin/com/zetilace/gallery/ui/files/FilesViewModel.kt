@@ -1,0 +1,137 @@
+package com.zetilace.gallery.ui.files
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.zetilace.gallery.core.ConflictChoice
+import com.zetilace.gallery.core.FailureReason
+import com.zetilace.gallery.core.FileAction
+import com.zetilace.gallery.core.FileItem
+import com.zetilace.gallery.core.FileJob
+import com.zetilace.gallery.core.JobCheck
+import com.zetilace.gallery.data.AlbumEntry
+import com.zetilace.gallery.data.AlbumRepository
+import com.zetilace.gallery.data.FileJobs
+import com.zetilace.gallery.data.JobSummary
+import com.zetilace.gallery.data.MediaRepository
+import java.io.File
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+/** What the user is asked before files are copied or moved. */
+sealed interface FilesStep {
+    /** [media] holds item ids by volume. */
+    data class Pick(
+        val action: FileAction,
+        val media: Map<String, LongArray>,
+        val isWorking: Boolean = false,
+    ) : FilesStep {
+        val count: Int = media.values.sumOf { it.size }
+    }
+
+    /** Names that are taken in [target], one after another. [conflicts] are positions in [job]. */
+    data class Conflicts(
+        val job: FileJob,
+        val target: AlbumEntry,
+        val conflicts: List<Int>,
+        val at: Int = 0,
+    ) : FilesStep {
+        val name: String get() = job.items[conflicts[at]].target.substringAfterLast('/')
+        val left: Int get() = conflicts.size - at
+    }
+
+    /** Nothing was changed. */
+    sealed interface Problem : FilesStep
+    data class AlreadyThere(val folder: String) : Problem
+    data class NoSpace(val storage: String, val missingBytes: Long) : Problem
+    data class Impossible(val reason: FailureReason) : Problem
+}
+
+class FilesViewModel(
+    private val media: MediaRepository,
+    private val jobs: FileJobs,
+    private val albums: AlbumRepository,
+) : ViewModel() {
+    val running = jobs.running
+    val summaries = jobs.summaries
+
+    var step by mutableStateOf<FilesStep?>(null)
+        private set
+
+    /** How many jobs were started here. */
+    var started by mutableIntStateOf(0)
+        private set
+
+    private var preparation: Job? = null
+
+    /** Asks where to put [media], which holds item ids by volume. */
+    fun pick(action: FileAction, media: Map<String, LongArray>) {
+        dismiss()
+        step = FilesStep.Pick(action, media)
+    }
+
+    /** [storage] is the name of the storage that [target] is on. */
+    fun choose(target: AlbumEntry, storage: String) {
+        val pick = step as? FilesStep.Pick ?: return
+        if (pick.isWorking) return
+        step = pick.copy(isWorking = true)
+        preparation = viewModelScope.launch {
+            val items = itemsFor(media.paths(pick.media), target.path)
+            if (items.isEmpty()) {
+                step = FilesStep.AlreadyThere(target.name)
+                return@launch
+            }
+            val job = FileJob(pick.action, items)
+            when (val check = jobs.check(job)) {
+                is JobCheck.Impossible -> step = FilesStep.Impossible(check.reason)
+                is JobCheck.Ready -> when {
+                    check.neededBytes > check.freeBytes ->
+                        step = FilesStep.NoSpace(storage, check.neededBytes - check.freeBytes)
+                    check.conflicts.isNotEmpty() -> step = FilesStep.Conflicts(job, target, check.conflicts)
+                    else -> start(job, target)
+                }
+            }
+        }
+    }
+
+    /** Settles the current conflict, or all that are left. */
+    fun resolve(choice: ConflictChoice, forAll: Boolean) {
+        val step = step as? FilesStep.Conflicts ?: return
+        val next = step.resolved(choice, forAll)
+        if (next.left == 0) start(next.job, next.target) else this.step = next
+    }
+
+    fun dismiss() {
+        preparation?.cancel()
+        step = null
+    }
+
+    fun cancelJob() = jobs.cancel()
+
+    fun undo(summary: JobSummary) = jobs.undo(summary)
+
+    fun dismissSummary(id: Long) = jobs.dismiss(id)
+
+    private fun start(job: FileJob, target: AlbumEntry) {
+        jobs.start(job, target.name)
+        viewModelScope.launch { albums.use(target.folder) }
+        started++
+        step = null
+    }
+}
+
+/** Leaves out files that are in [folder] already. */
+internal fun itemsFor(paths: List<String>, folder: String): List<FileItem> = paths.mapNotNull { path ->
+    val file = File(path)
+    if (file.parent == folder) null else FileItem(source = path, target = "$folder/${file.name}")
+}
+
+internal fun FilesStep.Conflicts.resolved(choice: ConflictChoice, forAll: Boolean): FilesStep.Conflicts {
+    val end = if (forAll) conflicts.size else at + 1
+    val items = job.items.toMutableList()
+    for (item in conflicts.subList(at, end)) items[item] = items[item].copy(conflict = choice)
+    return copy(job = job.copy(items = items), at = end)
+}

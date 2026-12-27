@@ -1,8 +1,15 @@
 package com.zetilace.gallery.ui.home
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,47 +26,70 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zetilace.gallery.R
+import com.zetilace.gallery.core.FileAction
+import com.zetilace.gallery.data.MediaAccess
+import com.zetilace.gallery.data.SHARE_LIMIT
+import com.zetilace.gallery.data.canRename
+import com.zetilace.gallery.data.shareMedia
+import com.zetilace.gallery.ui.albums.AlbumsScreen
+import com.zetilace.gallery.ui.albums.AlbumsViewModel
+import com.zetilace.gallery.ui.components.BarButton
 import com.zetilace.gallery.ui.components.MessagePane
 import com.zetilace.gallery.ui.components.stableInsets
+import com.zetilace.gallery.ui.files.ConflictDialog
+import com.zetilace.gallery.ui.files.DestinationSheet
+import com.zetilace.gallery.ui.files.FilesStep
+import com.zetilace.gallery.ui.files.FilesViewModel
+import com.zetilace.gallery.ui.files.FolderDialog
+import com.zetilace.gallery.ui.files.JobCards
+import com.zetilace.gallery.ui.files.ProblemDialog
 import com.zetilace.gallery.ui.icons.ZetilaceIcons
 import com.zetilace.gallery.ui.library.LibraryScreen
 import com.zetilace.gallery.ui.library.LibraryUiState
 import com.zetilace.gallery.ui.library.LibraryViewModel
 import com.zetilace.gallery.ui.library.LibraryViewer
 import com.zetilace.gallery.ui.library.MediaRef
+import com.zetilace.gallery.ui.library.SelectionState
 import com.zetilace.gallery.ui.library.columnOptions
 import com.zetilace.gallery.ui.library.rememberLibraryGridState
-import com.zetilace.gallery.ui.permission.AccessRequester
 import com.zetilace.gallery.ui.permission.PermissionScreen
 import com.zetilace.gallery.ui.permission.rememberAccessRequester
 import com.zetilace.gallery.ui.theme.ZetilaceTheme
+import kotlinx.coroutines.launch
 
 private enum class Tab(@param:StringRes val title: Int, val icon: ImageVector) {
     Library(R.string.library_title, ZetilaceIcons.Library),
@@ -67,70 +97,143 @@ private enum class Tab(@param:StringRes val title: Int, val icon: ImageVector) {
 }
 
 private val BarShape = RoundedCornerShape(28.dp)
+private val ButtonShape = RoundedCornerShape(24.dp)
 
 @Composable
-fun HomeRoute(library: LibraryViewModel) {
-    val state by library.state.collectAsStateWithLifecycle()
+fun HomeScreen(library: LibraryViewModel, albums: AlbumsViewModel, files: FilesViewModel) {
+    val libraryState by library.state.collectAsStateWithLifecycle()
+    val album by library.album.collectAsStateWithLifecycle()
+    val albumsContent by albums.content.collectAsStateWithLifecycle()
     LifecycleResumeEffect(library) {
         library.refreshZone()
         onPauseOrDispose {}
     }
-    HomeScreen(
-        library = state,
-        requester = rememberAccessRequester(),
-        onRetry = library::retry,
-        onWidthChange = { library.setColumnOptions(columnOptions(it)) },
-    )
-}
 
-@Composable
-fun HomeScreen(
-    library: LibraryUiState,
-    requester: AccessRequester,
-    onRetry: () -> Unit,
-    onWidthChange: (Float) -> Unit,
-) {
+    val requester = rememberAccessRequester()
     var tab by rememberSaveable { mutableStateOf(Tab.Library) }
-    val gridState = rememberLibraryGridState()
-    val bottomInset = stableInsets.asPaddingValues().calculateBottomPadding()
+    val libraryGrid = rememberLibraryGridState()
+    val albumList = rememberLazyGridState()
+    val albumGrid = album?.let { key(it.folder) { rememberLibraryGridState() } }
+    val insets = stableInsets.asPaddingValues()
 
-    when (library) {
+    when (libraryState) {
         LibraryUiState.NeedsAccess -> return PermissionScreen(requester)
         LibraryUiState.Unsupported -> return MessagePane(
             title = stringResource(R.string.app_name),
             text = stringResource(R.string.library_unsupported),
-            bottomPadding = bottomInset,
+            bottomPadding = insets.calculateBottomPadding(),
         )
         else -> Unit
     }
-    BackHandler(enabled = tab != Tab.Library) { tab = Tab.Library }
+
+    // The grid on screen, if there is one.
+    val shown = if (tab == Tab.Library) libraryState else album?.library
+    val shownGrid = if (tab == Tab.Library) libraryGrid else albumGrid
+    val selection = if (tab == Tab.Library) library.selection else library.albumSelection
+    val isSelecting = selection.isActive && shown is LibraryUiState.Content
+    val canChange = when (val state = libraryState) {
+        is LibraryUiState.Content -> state.access == MediaAccess.Full
+        is LibraryUiState.Empty -> state.access == MediaAccess.Full
+        else -> false
+    }
+    val pick = { action: FileAction, media: Map<String, LongArray> ->
+        if (canChange) files.pick(action, media) else requester.allowAll()
+    }
+
+    BackHandler(enabled = isSelecting || tab != Tab.Library) {
+        when {
+            isSelecting -> selection.clear()
+            album != null -> library.openAlbum(null)
+            else -> tab = Tab.Library
+        }
+    }
+    AfterStart(files.started) {
+        library.selection.clear()
+        library.albumSelection.clear()
+    }
 
     var viewed by rememberSaveable { mutableStateOf<MediaRef?>(null) }
     var isFresh by remember { mutableStateOf(false) }
-    val isViewing = viewed != null && library is LibraryUiState.Content
+    val isViewing = viewed != null && shown is LibraryUiState.Content
+    val open = { volume: String, id: Long ->
+        isFresh = true
+        viewed = MediaRef(volume, id)
+    }
+    val setWidth = { width: Float -> library.setColumnOptions(columnOptions(width)) }
 
     val content = @Composable { bottomPadding: Dp ->
-        when (tab) {
-            Tab.Library ->
-                LibraryScreen(library, requester, gridState, bottomPadding, onRetry, onWidthChange) { volume, id ->
-                    isFresh = true
-                    viewed = MediaRef(volume, id)
-                }
-            Tab.Albums -> MessagePane(
-                title = stringResource(R.string.albums_title),
-                text = stringResource(R.string.albums_coming),
+        val opened = album
+        if (tab == Tab.Library) {
+            LibraryScreen(
+                state = libraryState,
+                requester = requester,
+                gridState = libraryGrid,
+                selection = library.selection,
                 bottomPadding = bottomPadding,
+                onRetry = library::retry,
+                onWidthChange = setWidth,
+                onOpen = open,
+            )
+        } else if (opened == null || albumGrid == null) {
+            AlbumsScreen(
+                content = albumsContent,
+                state = albumList,
+                bottomPadding = bottomPadding,
+                onNewFolder = {
+                    if (canChange) albums.askForNewFolder { library.openAlbum(it.folder) } else requester.allowAll()
+                },
+                onOpen = library::openAlbum,
+            )
+        } else {
+            val folder = opened.folder
+            LibraryScreen(
+                state = opened.library,
+                requester = requester,
+                gridState = albumGrid,
+                selection = library.albumSelection,
+                bottomPadding = bottomPadding,
+                onRetry = library::retry,
+                onWidthChange = setWidth,
+                onOpen = open,
+                title = albumsContent?.albums?.find { it.folder == folder }?.name ?: folder.name,
+                emptyText = stringResource(R.string.album_empty),
+                onBack = { library.openAlbum(null) },
+                actions = {
+                    if (canChange && canRename(folder)) {
+                        BarButton(ZetilaceIcons.Edit, R.string.folder_rename) {
+                            albums.askForNewName(folder) { library.onAlbumRenamed(folder, it) }
+                        }
+                    }
+                },
             )
         }
     }
-    Box(Modifier.fillMaxSize()) {
-        BoxWithConstraints(
+    val buttons = @Composable {
+        if (isSelecting) {
+            SelectionActions(selection, pick)
+        } else {
+            Tab.entries.forEach {
+                TabButton(it, it == tab) {
+                    // A second tap leads back to all albums.
+                    if (tab == Tab.Albums && it == tab) library.openAlbum(null)
+                    tab = it
+                }
+            }
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val isWide = maxWidth >= 840.dp
+        var barHeight by remember { mutableIntStateOf(0) }
+        val bottomPadding =
+            if (isWide) insets.calculateBottomPadding() else with(LocalDensity.current) { barHeight.toDp() }
+        Box(
             Modifier
                 .fillMaxSize()
                 .background(ZetilaceTheme.colors.background)
                 .then(if (isViewing) Modifier.clearAndSetSemantics {} else Modifier),
         ) {
-            if (maxWidth >= 840.dp) {
+            if (isWide) {
                 Row(Modifier.fillMaxSize()) {
                     val start = stableInsets.only(WindowInsetsSides.Start)
                     Column(
@@ -140,16 +243,15 @@ fun HomeScreen(
                                 stableInsets.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical),
                             )
                             .padding(8.dp)
-                            .selectableGroup(),
+                            .then(if (isSelecting) Modifier else Modifier.selectableGroup()),
                         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
                     ) {
-                        Tab.entries.forEach { TabButton(it, it == tab) { tab = it } }
+                        buttons()
                     }
-                    Box(Modifier.weight(1f).fillMaxHeight().consumeWindowInsets(start)) { content(bottomInset) }
+                    Box(Modifier.weight(1f).fillMaxHeight().consumeWindowInsets(start)) { content(bottomPadding) }
                 }
             } else {
-                var barHeight by remember { mutableIntStateOf(0) }
-                content(with(LocalDensity.current) { barHeight.toDp() })
+                content(bottomPadding)
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -161,26 +263,122 @@ fun HomeScreen(
                         .clip(BarShape)
                         .background(ZetilaceTheme.colors.surface.copy(alpha = 0.92f))
                         .padding(4.dp)
-                        .selectableGroup(),
+                        .then(if (isSelecting) Modifier else Modifier.selectableGroup()),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Tab.entries.forEach { TabButton(it, it == tab) { tab = it } }
+                    buttons()
                 }
             }
         }
         viewed?.let { opened ->
-            if (library !is LibraryUiState.Content) return@let
+            if (shown !is LibraryUiState.Content || shownGrid == null) return@let
             LibraryViewer(
-                grid = library.grid,
-                gridState = gridState,
+                grid = shown.grid,
+                gridState = shownGrid,
                 opened = opened,
                 isFresh = isFresh,
                 onShow = { viewed = it },
+                onFiles = { action, ref -> pick(action, mapOf(ref.volume to longArrayOf(ref.id))) },
                 onClosed = { viewed = null },
             )
         }
+        val running by files.running.collectAsStateWithLifecycle()
+        val summaries by files.summaries.collectAsStateWithLifecycle()
+        JobCards(
+            running = running,
+            summaries = summaries,
+            onCancel = files::cancelJob,
+            onUndo = files::undo,
+            onDismiss = files::dismissSummary,
+            modifier = Modifier
+                .align(if (isViewing) Alignment.TopCenter else Alignment.BottomCenter)
+                .windowInsetsPadding(stableInsets.only(WindowInsetsSides.Horizontal))
+                .padding(
+                    // Below the bar of the viewer.
+                    top = if (isViewing) insets.calculateTopPadding() + 56.dp else 0.dp,
+                    bottom = if (isViewing) 0.dp else bottomPadding + 8.dp,
+                ),
+        )
     }
-    if (library is LibraryUiState.Empty) SideEffect { viewed = null }
+    if (shown is LibraryUiState.Empty) SideEffect { viewed = null }
+
+    val step = files.step
+    DestinationSheet(
+        step = step as? FilesStep.Pick,
+        content = albumsContent,
+        onNewFolder = { onCreated -> albums.askForNewFolder(onCreated) },
+        onChoose = files::choose,
+        onDismiss = files::dismiss,
+    )
+    when (step) {
+        is FilesStep.Conflicts -> ConflictDialog(step, files::resolve, files::dismiss)
+        is FilesStep.Problem -> ProblemDialog(step, files::dismiss)
+        is FilesStep.Pick, null -> Unit
+    }
+    // Last, because it can be opened from the sheet.
+    albums.edit?.let { FolderDialog(it, albums::create, albums::rename, albums::dismissEdit) }
+}
+
+/** Calls [onStarted] whenever [started] goes up, and asks once whether progress may be shown as a notification. */
+@Composable
+private fun AfterStart(started: Int, onStarted: () -> Unit) {
+    val context = LocalContext.current
+    // Kept when the screen is turned, which must not count as another start.
+    var seen by rememberSaveable { mutableIntStateOf(0) }
+    var wasAsked by rememberSaveable { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(started) {
+        if (started == seen) return@LaunchedEffect
+        seen = started
+        if (started == 0) return@LaunchedEffect
+        onStarted()
+        if (Build.VERSION.SDK_INT < 33 || wasAsked) return@LaunchedEffect
+        wasAsked = true
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        if (ContextCompat.checkSelfPermission(context, permission) != PackageManager.PERMISSION_GRANTED) {
+            launcher.launch(permission)
+        }
+    }
+}
+
+@Composable
+private fun SelectionActions(selection: SelectionState, onFiles: (FileAction, Map<String, LongArray>) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val isEnabled = selection.count > 0
+    ActionButton(ZetilaceIcons.Share, R.string.viewer_share, isEnabled) {
+        if (selection.count > SHARE_LIMIT) {
+            val text = context.getString(R.string.share_limit, SHARE_LIMIT)
+            Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+        } else {
+            scope.launch { shareMedia(context, selection.uris()) }
+        }
+    }
+    ActionButton(ZetilaceIcons.Copy, R.string.action_copy, isEnabled) { onFiles(FileAction.Copy, selection.media()) }
+    ActionButton(ZetilaceIcons.Move, R.string.action_move, isEnabled) { onFiles(FileAction.Move, selection.media()) }
+}
+
+@Composable
+private fun ActionButton(icon: ImageVector, @StringRes label: Int, isEnabled: Boolean, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .clip(ButtonShape)
+            .clickable(enabled = isEnabled, role = Role.Button, onClick = onClick)
+            .alpha(if (isEnabled) 1f else 0.4f)
+            .widthIn(min = 80.dp)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, contentDescription = null, Modifier.size(24.dp), tint = ZetilaceTheme.colors.textPrimary)
+        Text(
+            text = stringResource(label),
+            style = ZetilaceTheme.typography.caption,
+            color = ZetilaceTheme.colors.textPrimary,
+            maxLines = 1,
+        )
+    }
 }
 
 @Composable
@@ -188,7 +386,7 @@ private fun TabButton(tab: Tab, isSelected: Boolean, onClick: () -> Unit) {
     val colors = ZetilaceTheme.colors
     Column(
         modifier = Modifier
-            .clip(RoundedCornerShape(24.dp))
+            .clip(ButtonShape)
             .background(if (isSelected) colors.surfaceSubtle else colors.surface.copy(alpha = 0f))
             .selectable(selected = isSelected, role = Role.Tab, onClick = onClick)
             .widthIn(min = 96.dp)

@@ -41,7 +41,9 @@ internal suspend fun PointerInputScope.detectPinch(
     try {
         do {
             val event = awaitPointerEvent(PointerEventPass.Initial)
-            if (event.changes.count { it.pressed && it.previousPressed } >= 2) {
+            // Someone who drags to select already uses the fingers.
+            val isFree = isPinching || event.changes.none { it.isConsumed }
+            if (isFree && event.changes.count { it.pressed && it.previousPressed } >= 2) {
                 if (!isPinching) {
                     isPinching = true
                     onStart(event.calculateCentroid(useCurrent = true))

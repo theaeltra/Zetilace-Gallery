@@ -19,7 +19,6 @@
     <string name="library_photo_size">Change photo size</string>
     <string name="library_fast_scroll">Fast scroll</string>
     <string name="albums_title">Albums</string>
-    <string name="albums_coming">Albums are not part of this version yet. All your media is in the Library.</string>
     <string name="kind_photo">Photo</string>
     <string name="kind_video">Video</string>
     <string name="kind_animation">GIF</string>
@@ -58,4 +57,111 @@
         <item quantity="one">%1$s item</item>
         <item quantity="other">%1$s items</item>
     </plurals>
+    <string name="album_empty">No photos or videos here yet. Select some in the Library, then tap Move.</string>
+    <string name="albums_empty">No folders with photos or videos.</string>
+    <string name="storage_free">%1$s free</string>
+    <string name="folder_new">New folder</string>
+    <string name="folder_create">Create</string>
+    <string name="folder_name">Folder name</string>
+    <string name="folder_rename">Rename</string>
+    <string name="folder_rename_title">Rename folder</string>
+    <string name="select">Select</string>
+    <string name="select_day">Select %1$s</string>
+    <string name="select_cancel">Stop selecting</string>
+    <string name="select_hint">Tap to select</string>
+    <string name="select_all">Select all</string>
+    <string name="select_none">Select none</string>
+    <plurals name="selected_count">
+        <item quantity="one">%1$s selected</item>
+        <item quantity="other">%1$s selected</item>
+    </plurals>
+    <string name="share_limit">You can share up to %1$d items at once.</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_move">Move</string>
+    <string name="viewer_copy">Copy to…</string>
+    <string name="viewer_move">Move to…</string>
+    <string name="files_copy_title">Copy to</string>
+    <string name="files_move_title">Move to</string>
+    <string name="files_search">Search folders</string>
+    <string name="files_recent">Last used</string>
+    <string name="files_none_found">No folder has this name.</string>
+    <string name="files_checking">Checking…</string>
+    <string name="files_no_target">Choose a folder</string>
+    <plurals name="files_copy_to">
+        <item quantity="one">Copy %1$s item to %2$s</item>
+        <item quantity="other">Copy %1$s items to %2$s</item>
+    </plurals>
+    <plurals name="files_move_to">
+        <item quantity="one">Move %1$s item to %2$s</item>
+        <item quantity="other">Move %1$s items to %2$s</item>
+    </plurals>
+    <string name="files_already_there">Everything you selected is already in %1$s.</string>
+    <string name="files_no_space">Not enough space on %1$s. You need %2$s more.</string>
+    <string name="files_nothing_changed">Nothing was changed.</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="conflict_title">This name is taken</string>
+    <string name="conflict_text">%2$s already has a file named %1$s.</string>
+    <string name="conflict_keep_both">Keep both</string>
+    <string name="conflict_skip">Skip this file</string>
+    <string name="conflict_replace">Replace the file that is there</string>
+    <string name="conflict_continue">Continue</string>
+    <plurals name="conflict_for_all">
+        <item quantity="one">Do this for %1$s file</item>
+        <item quantity="other">Do this for all %1$s files</item>
+    </plurals>
+    <string name="job_channel">Copying and moving</string>
+    <string name="job_finishing">Updating the gallery…</string>
+    <string name="job_copying">Copying</string>
+    <string name="job_moving">Moving</string>
+    <string name="job_copying_to">Copying to %1$s</string>
+    <string name="job_moving_to">Moving to %1$s</string>
+    <string name="job_moving_back">Moving back</string>
+    <string name="job_cancelling">Cancelling…</string>
+    <string name="job_progress">%1$d of %2$d</string>
+    <string name="job_undo">Undo</string>
+    <string name="job_dismiss">Close</string>
+    <plurals name="job_copied">
+        <item quantity="one">%1$s item copied to %2$s</item>
+        <item quantity="other">%1$s items copied to %2$s</item>
+    </plurals>
+    <plurals name="job_moved">
+        <item quantity="one">%1$s item moved to %2$s</item>
+        <item quantity="other">%1$s items moved to %2$s</item>
+    </plurals>
+    <plurals name="job_moved_back">
+        <item quantity="one">%1$s item moved back</item>
+        <item quantity="other">%1$s items moved back</item>
+    </plurals>
+    <plurals name="job_copied_only">
+        <item quantity="one">%1$s item was copied, but the original could not be deleted.</item>
+        <item quantity="other">%1$s items were copied, but the originals could not be deleted.</item>
+    </plurals>
+    <plurals name="job_skipped">
+        <item quantity="one">%1$s item skipped</item>
+        <item quantity="other">%1$s items skipped</item>
+    </plurals>
+    <plurals name="job_cancelled">
+        <item quantity="one">%1$s item left as it was</item>
+        <item quantity="other">%1$s items left as they were</item>
+    </plurals>
+    <plurals name="job_failed">
+        <item quantity="one">%1$s item failed: %2$s</item>
+        <item quantity="other">%1$s items failed: %2$s</item>
+    </plurals>
+    <string name="reason_other">Something went wrong.</string>
+    <string name="reason_cancelled">It was cancelled.</string>
+    <string name="reason_source_missing">The file is no longer there.</string>
+    <string name="reason_source_changed">The file changed in the meantime.</string>
+    <string name="reason_unreadable">The file could not be read.</string>
+    <string name="reason_target_missing">The folder is no longer there.</string>
+    <string name="reason_not_writable">Android does not allow changes in this folder.</string>
+    <string name="reason_no_space">There is not enough space.</string>
+    <string name="reason_too_large">The file is too large for this storage.</string>
+    <string name="reason_bad_name">This name cannot be used.</string>
+    <string name="reason_name_taken">This name is already taken.</string>
+    <string name="reason_same_file">The file is already there.</string>
+    <string name="reason_storage_gone">The storage was removed.</string>
+    <string name="reason_damaged">The copy was damaged, so the original was kept.</string>
+    <string name="reason_busy">Files are being copied or moved. Try again after that.</string>
 </resources>

@@ -5,6 +5,7 @@ import android.database.ContentObserver
 import android.net.Uri
 import android.provider.MediaStore
 import android.util.Log
+import com.zetilace.gallery.core.AlbumList
 import com.zetilace.gallery.core.LibraryQuery
 import com.zetilace.gallery.core.LibraryView
 import com.zetilace.gallery.core.MediaLibrary
@@ -82,6 +83,14 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
     /** Runs [block] with a sorted view of the current media. The view is closed afterwards. */
     suspend fun <T> read(query: LibraryQuery, block: (LibraryView) -> T): T =
         withContext(Dispatchers.IO) { library.await().view(query).use(block) }
+
+    suspend fun albums(): AlbumList = withContext(Dispatchers.IO) { library.await().albums() }
+
+    /** Absolute paths of [ids], which holds item ids by volume. Items that are gone are left out. */
+    suspend fun paths(ids: Map<String, LongArray>): List<String> = withContext(Dispatchers.IO) {
+        val library = library.await()
+        ids.flatMap { (volume, items) -> library.paths(volume, items).filterNotNull() }
+    }
 
     private suspend fun keepInSync() {
         try {

@@ -19,7 +19,6 @@
     <string name="library_photo_size">Ubah ukuran foto</string>
     <string name="library_fast_scroll">Gulir cepat</string>
     <string name="albums_title">Album</string>
-    <string name="albums_coming">Album belum ada di versi ini. Semua media kamu ada di Pustaka.</string>
     <string name="kind_photo">Foto</string>
     <string name="kind_video">Video</string>
     <string name="kind_animation">GIF</string>
@@ -57,4 +56,100 @@
     <plurals name="media_count">
         <item quantity="other">%1$s item</item>
     </plurals>
+    <string name="album_empty">Belum ada foto atau video di sini. Pilih beberapa di Pustaka, lalu ketuk Pindahkan.</string>
+    <string name="albums_empty">Tidak ada folder berisi foto atau video.</string>
+    <string name="storage_free">Sisa %1$s</string>
+    <string name="folder_new">Folder baru</string>
+    <string name="folder_create">Buat</string>
+    <string name="folder_name">Nama folder</string>
+    <string name="folder_rename">Ganti nama</string>
+    <string name="folder_rename_title">Ganti nama folder</string>
+    <string name="select">Pilih</string>
+    <string name="select_day">Pilih %1$s</string>
+    <string name="select_cancel">Selesai memilih</string>
+    <string name="select_hint">Ketuk untuk memilih</string>
+    <string name="select_all">Pilih semua</string>
+    <string name="select_none">Batalkan semua pilihan</string>
+    <plurals name="selected_count">
+        <item quantity="other">%1$s terpilih</item>
+    </plurals>
+    <string name="share_limit">Kamu bisa membagikan paling banyak %1$d item sekaligus.</string>
+    <string name="action_copy">Salin</string>
+    <string name="action_move">Pindahkan</string>
+    <string name="viewer_copy">Salin ke…</string>
+    <string name="viewer_move">Pindahkan ke…</string>
+    <string name="files_copy_title">Salin ke</string>
+    <string name="files_move_title">Pindahkan ke</string>
+    <string name="files_search">Cari folder</string>
+    <string name="files_recent">Terakhir dipakai</string>
+    <string name="files_none_found">Tidak ada folder dengan nama ini.</string>
+    <string name="files_checking">Memeriksa…</string>
+    <string name="files_no_target">Pilih folder</string>
+    <plurals name="files_copy_to">
+        <item quantity="other">Salin %1$s item ke %2$s</item>
+    </plurals>
+    <plurals name="files_move_to">
+        <item quantity="other">Pindahkan %1$s item ke %2$s</item>
+    </plurals>
+    <string name="files_already_there">Semua yang kamu pilih sudah ada di %1$s.</string>
+    <string name="files_no_space">Ruang di %1$s tidak cukup. Butuh %2$s lagi.</string>
+    <string name="files_nothing_changed">Tidak ada yang diubah.</string>
+    <string name="ok">Oke</string>
+    <string name="cancel">Batal</string>
+    <string name="conflict_title">Nama ini sudah dipakai</string>
+    <string name="conflict_text">Di %2$s sudah ada file bernama %1$s.</string>
+    <string name="conflict_keep_both">Simpan keduanya</string>
+    <string name="conflict_skip">Lewati file ini</string>
+    <string name="conflict_replace">Ganti file yang ada</string>
+    <string name="conflict_continue">Lanjut</string>
+    <plurals name="conflict_for_all">
+        <item quantity="other">Terapkan ke semua %1$s file</item>
+    </plurals>
+    <string name="job_channel">Salin dan pindah</string>
+    <string name="job_finishing">Memperbarui galeri…</string>
+    <string name="job_copying">Menyalin</string>
+    <string name="job_moving">Memindahkan</string>
+    <string name="job_copying_to">Menyalin ke %1$s</string>
+    <string name="job_moving_to">Memindahkan ke %1$s</string>
+    <string name="job_moving_back">Mengembalikan</string>
+    <string name="job_cancelling">Membatalkan…</string>
+    <string name="job_progress">%1$d dari %2$d</string>
+    <string name="job_undo">Urungkan</string>
+    <string name="job_dismiss">Tutup</string>
+    <plurals name="job_copied">
+        <item quantity="other">%1$s item disalin ke %2$s</item>
+    </plurals>
+    <plurals name="job_moved">
+        <item quantity="other">%1$s item dipindahkan ke %2$s</item>
+    </plurals>
+    <plurals name="job_moved_back">
+        <item quantity="other">%1$s item dikembalikan</item>
+    </plurals>
+    <plurals name="job_copied_only">
+        <item quantity="other">%1$s item sudah disalin, tetapi aslinya tidak bisa dihapus.</item>
+    </plurals>
+    <plurals name="job_skipped">
+        <item quantity="other">%1$s item dilewati</item>
+    </plurals>
+    <plurals name="job_cancelled">
+        <item quantity="other">%1$s item dibiarkan seperti semula</item>
+    </plurals>
+    <plurals name="job_failed">
+        <item quantity="other">%1$s item gagal: %2$s</item>
+    </plurals>
+    <string name="reason_other">Terjadi kesalahan.</string>
+    <string name="reason_cancelled">Dibatalkan.</string>
+    <string name="reason_source_missing">File sudah tidak ada.</string>
+    <string name="reason_source_changed">File berubah saat diproses.</string>
+    <string name="reason_unreadable">File tidak bisa dibaca.</string>
+    <string name="reason_target_missing">Folder tujuan sudah tidak ada.</string>
+    <string name="reason_not_writable">Android tidak mengizinkan perubahan di folder ini.</string>
+    <string name="reason_no_space">Ruang tidak cukup.</string>
+    <string name="reason_too_large">File terlalu besar untuk penyimpanan ini.</string>
+    <string name="reason_bad_name">Nama ini tidak bisa dipakai.</string>
+    <string name="reason_name_taken">Nama ini sudah dipakai.</string>
+    <string name="reason_same_file">File sudah ada di sana.</string>
+    <string name="reason_storage_gone">Penyimpanan dilepas.</string>
+    <string name="reason_damaged">Salinannya rusak, jadi file aslinya dipertahankan.</string>
+    <string name="reason_busy">Masih ada file yang disalin atau dipindahkan. Coba lagi setelah selesai.</string>
 </resources>

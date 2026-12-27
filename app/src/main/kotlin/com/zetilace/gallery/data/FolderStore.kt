@@ -1,0 +1,67 @@
+package com.zetilace.gallery.data
+
+import android.content.Context
+import androidx.core.content.edit
+import com.zetilace.gallery.core.FolderRef
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import org.json.JSONArray
+
+/**
+ * Folders to remember: those created here, because MediaStore does not list folders without media, and those used
+ * last as a target. Blocking, so keep it off the main thread.
+ */
+class FolderStore(context: Context) {
+    private val preferences by lazy { context.getSharedPreferences("folders", Context.MODE_PRIVATE) }
+
+    private val _changes = MutableStateFlow(0)
+
+    /** Changes with every write. */
+    val changes: StateFlow<Int> = _changes.asStateFlow()
+
+    fun created(): List<FolderRef> = read(CREATED)
+
+    fun recent(): List<FolderRef> = read(RECENT)
+
+    fun addCreated(folder: FolderRef) = change(CREATED) { (it + folder).distinct() }
+
+    fun use(folder: FolderRef) = change(RECENT) { (listOf(folder) + it).distinct().take(RECENT_LIMIT) }
+
+    /** Also moves the folders inside of [old]. */
+    fun rename(old: FolderRef, new: FolderRef) {
+        val rename = { folder: FolderRef ->
+            when {
+                folder == old -> new
+                folder.volume == old.volume && folder.path.startsWith(old.path + "/") ->
+                    FolderRef(new.volume, new.path + folder.path.substring(old.path.length))
+                else -> folder
+            }
+        }
+        change(CREATED) { it.map(rename) }
+        change(RECENT) { it.map(rename) }
+    }
+
+    /** Volume names have no slash, so the first one ends the volume. */
+    private fun read(key: String): List<FolderRef> {
+        val values = JSONArray(preferences.getString(key, null) ?: return emptyList())
+        return List(values.length()) {
+            val value = values.getString(it)
+            FolderRef(value.substringBefore('/'), value.substringAfter('/'))
+        }
+    }
+
+    @Synchronized
+    private fun change(key: String, transform: (List<FolderRef>) -> List<FolderRef>) {
+        val values = transform(read(key)).map { "${it.volume}/${it.path}" }
+        preferences.edit { putString(key, JSONArray(values).toString()) }
+        _changes.update { it + 1 }
+    }
+
+    private companion object {
+        const val CREATED = "created"
+        const val RECENT = "recent"
+        const val RECENT_LIMIT = 6
+    }
+}

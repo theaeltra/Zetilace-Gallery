@@ -152,6 +152,29 @@ class LibraryGridState internal constructor(
         scrollTo(row, -(end - shown.geometry.rowPx).coerceAtLeast(0) / 2)
     }
 
+    /** The photo at a position within the list. Without one, the closest if not [isExact], else null. */
+    internal fun itemAt(position: Offset, isRtl: Boolean, isExact: Boolean): Int? {
+        val shown = shown?.takeIf { it.geometry.size > 0 } ?: return null
+        val layout = list.layoutInfo
+        val y = position.y.roundToInt() + layout.viewportStartOffset
+        val row = (layout.visibleItemsInfo.lastOrNull { it.offset <= y }?.index ?: 0) - 1
+        val isPhotos = row in 0 until shown.geometry.size && !shown.geometry.isHeader(row)
+        if (!isPhotos) {
+            return when {
+                isExact -> null
+                row < 0 -> 0
+                row >= shown.geometry.size -> shown.grid.items.size - 1
+                else -> shown.geometry.firstItem(row)
+            }
+        }
+        val columns = shown.grid.columnOptions[shown.level]
+        val width = layout.viewportSize.width
+        val x = if (isRtl) width - position.x else position.x
+        val item = shown.geometry.firstItem(row) + (x * columns / width).toInt().coerceIn(0, columns - 1)
+        val last = shown.lastItem(row)
+        return if (item <= last) item else last.takeIf { !isExact }
+    }
+
     internal fun startPinch(center: Offset, size: IntSize) {
         val shown = shown ?: return
         origin = TransformOrigin(center.x / size.width, center.y / size.height)
@@ -163,13 +186,8 @@ class LibraryGridState internal constructor(
             val column = (center.x * columns / size.width).toInt().coerceIn(0, columns - 1)
             val isHeader = shown.geometry.isHeader(row)
             val first = shown.geometry.firstItem(row)
-            val last = if (row + 1 < shown.geometry.size) {
-                shown.geometry.firstItem(row + 1) - 1
-            } else {
-                shown.grid.items.size - 1
-            }
             Pinched(
-                item = if (isHeader) first else (first + column).coerceAtMost(last),
+                item = if (isHeader) first else (first + column).coerceAtMost(shown.lastItem(row)),
                 y = y,
                 fraction = if (isHeader) 0f else (y - info.offset).toFloat() / info.size,
             )
@@ -193,6 +211,9 @@ class LibraryGridState internal constructor(
             this.level == level &&
             this.geometry.rowPx == geometry.rowPx &&
             this.geometry.headerPx == geometry.headerPx
+
+        fun lastItem(row: Int): Int =
+            if (row + 1 < geometry.size) geometry.firstItem(row + 1) - 1 else grid.items.size - 1
     }
 
     /** A row, identified by its first item. [fraction] of its height is scrolled out of view. */

@@ -13,6 +13,8 @@ import com.zetilace.gallery.core.MediaKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+const val SHARE_LIMIT = 500
+
 suspend fun shareMedia(context: Context, uri: Uri, kind: MediaKind) {
     val send = Intent(Intent.ACTION_SEND)
         .setType(mimeType(context, uri, kind))
@@ -20,6 +22,23 @@ suspend fun shareMedia(context: Context, uri: Uri, kind: MediaKind) {
     // The permission to read is granted for the clip only.
     send.clipData = ClipData.newRawUri(null, uri)
     context.choose(send, R.string.viewer_share)
+}
+
+/** At most [SHARE_LIMIT] items, because other apps receive the whole list at once. */
+suspend fun shareMedia(context: Context, media: List<Pair<Uri, MediaKind>>) {
+    val (uri, kind) = media.singleOrNull() ?: run {
+        val kinds = media.mapTo(HashSet()) { it.second == MediaKind.Video }
+        val type = if (kinds.size > 1) "*/*" else if (true in kinds) "video/*" else "image/*"
+        val uris = media.mapTo(ArrayList(media.size)) { it.first }
+        val send = Intent(Intent.ACTION_SEND_MULTIPLE)
+            .setType(type)
+            .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        send.clipData = ClipData.newRawUri(null, uris.first()).apply {
+            uris.drop(1).forEach { addItem(ClipData.Item(it)) }
+        }
+        return context.choose(send, R.string.viewer_share)
+    }
+    shareMedia(context, uri, kind)
 }
 
 suspend fun openMediaWith(context: Context, uri: Uri, kind: MediaKind) {

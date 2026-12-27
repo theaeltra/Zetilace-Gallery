@@ -1,13 +1,17 @@
 package com.zetilace.gallery.ui.library
 
 import android.content.Context
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -29,7 +34,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.SingletonImageLoader
@@ -52,8 +59,11 @@ internal fun PhotoCell(
     durationMs: Int,
     day: String?,
     isSkimming: () -> Boolean,
+    isSelecting: Boolean,
+    isSelected: Boolean,
     onSettled: () -> Unit,
-    onOpen: () -> Unit,
+    onClick: () -> Unit,
+    onSelect: () -> Unit,
 ) {
     val context = LocalContext.current
     // Read without observing, otherwise every cell is composed again when skimming starts.
@@ -80,6 +90,7 @@ internal fun PhotoCell(
         MediaKind.Video -> if (durationMs > 0) formatDuration(durationMs) else kind
         MediaKind.Animation -> kind
     }
+    val selectLabel = stringResource(R.string.select)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -87,50 +98,95 @@ internal fun PhotoCell(
             .clearAndSetSemantics {
                 role = Role.Image
                 contentDescription = listOfNotNull(kind, badge.takeIf { it != kind }, day).joinToString()
+                if (isSelecting) selected = isSelected
                 onClick {
-                    onOpen()
+                    onClick()
+                    true
+                }
+                onLongClick(selectLabel) {
+                    onSelect()
                     true
                 }
             }
-            .clickable(onClick = onOpen),
+            .clickable(onClick = onClick),
     ) {
-        if (isMissing) {
+        Photo(isSelecting, isSelected) {
+            if (isMissing) {
+                Icon(
+                    imageVector = ZetilaceIcons.MissingImage,
+                    contentDescription = null,
+                    modifier = Modifier.align(Alignment.Center).size(24.dp),
+                    tint = ZetilaceTheme.colors.textSecondary,
+                )
+            }
+            if (isReady) {
+                AsyncImage(
+                    model = request,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    onSuccess = { onSettled() },
+                    onError = {
+                        isMissing = true
+                        onSettled()
+                    },
+                    contentScale = ContentScale.Crop,
+                )
+            }
+            if (badge != null) {
+                Text(
+                    text = badge,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(BadgeScrim)
+                        .padding(start = 4.dp, top = 12.dp, end = 6.dp, bottom = 3.dp),
+                    style = ZetilaceTheme.typography.caption,
+                    color = OnPhoto,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                )
+            }
+        }
+        if (isSelecting) SelectionMark(isSelected, Modifier.align(Alignment.TopEnd).padding(6.dp))
+    }
+}
+
+/** Shrinks what is selected. */
+@Composable
+private fun Photo(isSelecting: Boolean, isSelected: Boolean, content: @Composable BoxScope.() -> Unit) {
+    // Only animated while selecting, to keep scrolling cheap.
+    val modifier = if (isSelecting) {
+        val scale = animateFloatAsState(if (isSelected) SELECTED_SCALE else 1f, label = "selected")
+        Modifier.graphicsLayer {
+            scaleX = scale.value
+            scaleY = scale.value
+        }
+    } else {
+        Modifier
+    }
+    Box(modifier.fillMaxSize(), content = content)
+}
+
+/** An empty circle, or a check on the accent color. */
+@Composable
+internal fun SelectionMark(isSelected: Boolean, modifier: Modifier = Modifier) {
+    val fill = if (isSelected) ZetilaceTheme.colors.accent else PhotoScrim
+    Box(
+        modifier = modifier.size(24.dp).background(fill, CircleShape).border(1.5.dp, OnPhoto, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (isSelected) {
             Icon(
-                imageVector = ZetilaceIcons.MissingImage,
+                imageVector = ZetilaceIcons.Check,
                 contentDescription = null,
-                modifier = Modifier.align(Alignment.Center).size(24.dp),
-                tint = ZetilaceTheme.colors.textSecondary,
-            )
-        }
-        if (isReady) {
-            AsyncImage(
-                model = request,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                onSuccess = { onSettled() },
-                onError = {
-                    isMissing = true
-                    onSettled()
-                },
-                contentScale = ContentScale.Crop,
-            )
-        }
-        if (badge != null) {
-            Text(
-                text = badge,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(BadgeScrim)
-                    .padding(start = 4.dp, top = 12.dp, end = 6.dp, bottom = 3.dp),
-                style = ZetilaceTheme.typography.caption,
-                color = OnPhoto,
-                textAlign = TextAlign.End,
-                maxLines = 1,
+                modifier = Modifier.size(16.dp),
+                tint = ZetilaceTheme.colors.onAccent,
             )
         }
     }
 }
+
+private const val SELECTED_SCALE = 0.88f
 
 private fun isInMemory(context: Context, thumb: MediaThumb): Boolean =
     SingletonImageLoader.get(context).memoryCache?.get(MemoryCache.Key(thumb.key)) != null

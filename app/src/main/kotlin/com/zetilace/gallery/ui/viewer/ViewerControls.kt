@@ -31,7 +31,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -52,7 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -68,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.zetilace.gallery.R
+import com.zetilace.gallery.core.FileAction
 import com.zetilace.gallery.core.MediaKind
 import com.zetilace.gallery.data.MediaDetails
 import com.zetilace.gallery.data.ThumbSize
@@ -76,6 +75,7 @@ import com.zetilace.gallery.data.openMediaWith
 import com.zetilace.gallery.data.setAsWallpaper
 import com.zetilace.gallery.data.shareMedia
 import com.zetilace.gallery.data.thumbRequest
+import com.zetilace.gallery.ui.components.BarButton
 import com.zetilace.gallery.ui.components.stableInsets
 import com.zetilace.gallery.ui.icons.ZetilaceIcons
 import com.zetilace.gallery.ui.library.formatDuration
@@ -103,6 +103,7 @@ internal fun ViewerControls(
     item: ViewerItem,
     state: ViewerState,
     video: VideoState,
+    onFiles: ((FileAction) -> Unit)?,
     onClose: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = state.alpha(size.height).coerceIn(0f, 1f) }) {
@@ -113,7 +114,7 @@ internal fun ViewerControls(
             exit = fadeOut(),
         ) {
             val page = state.pager.currentPage.coerceIn(0, items.size - 1)
-            TopBar(item, state, state.pages[items.key(page)], onClose)
+            TopBar(item, state, state.pages[items.key(page)], onFiles, onClose)
         }
         AnimatedVisibility(
             visible = state.showsControls,
@@ -134,7 +135,13 @@ private fun Modifier.bar(sides: WindowInsetsSides): Modifier = fillMaxWidth()
     .windowInsetsPadding(stableInsets.only(sides))
 
 @Composable
-private fun TopBar(item: ViewerItem, state: ViewerState, page: PageState?, onClose: () -> Unit) {
+private fun TopBar(
+    item: ViewerItem,
+    state: ViewerState,
+    page: PageState?,
+    onFiles: ((FileAction) -> Unit)?,
+    onClose: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val details by produceState(MediaDetails(), item.uri) {
@@ -185,6 +192,16 @@ private fun TopBar(item: ViewerItem, state: ViewerState, page: PageState?, onClo
                     MenuItem(if (page.zoom.isZoomed) R.string.viewer_zoom_out else R.string.viewer_zoom_in) {
                         isOpen = false
                         page.toggleZoom(scope)
+                    }
+                }
+                if (onFiles != null) {
+                    MenuItem(R.string.viewer_copy) {
+                        isOpen = false
+                        onFiles(FileAction.Copy)
+                    }
+                    MenuItem(R.string.viewer_move) {
+                        isOpen = false
+                        onFiles(FileAction.Move)
                     }
                 }
                 if (canPassOn) {
@@ -373,17 +390,6 @@ private fun StripCell(item: ViewerItem, isCurrent: Boolean, onClick: () -> Unit)
             .padding(if (isCurrent) 2.dp else 0.dp),
         contentScale = ContentScale.Crop,
     )
-}
-
-@Composable
-private fun BarButton(icon: ImageVector, @StringRes label: Int, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
-        Icon(
-            imageVector = icon,
-            contentDescription = stringResource(label),
-            tint = ZetilaceTheme.colors.textPrimary,
-        )
-    }
 }
 
 @Composable
