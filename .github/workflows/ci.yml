@@ -129,6 +129,7 @@ jobs:
           script: |
             bash scripts/ci/smoke.sh apk/app-universal-release.apk emulator-out
             bash scripts/ci/viewer.sh apk/app-universal-release.apk emulator-out/viewer
+            bash scripts/ci/files.sh apk/app-universal-release.apk emulator-out/files
             bash scripts/ci/scroll.sh apk-debug/app-x86_64-debug.apk emulator-out/scroll
       - uses: actions/upload-artifact@v7
         if: always()

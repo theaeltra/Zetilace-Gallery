@@ -1,6 +1,6 @@
 name: Android versions
 
-# Runs the smoke and viewer tests on more Android versions, with the APK of an earlier CI run.
+# Runs the smoke, viewer and file tests on more Android versions, with the APK of an earlier CI run.
 on:
   workflow_dispatch:
     inputs:
@@ -15,7 +15,7 @@ permissions:
 jobs:
   emulator:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -44,6 +44,7 @@ jobs:
           script: |
             bash scripts/ci/smoke.sh apk/app-universal-release.apk emulator-out
             bash scripts/ci/viewer.sh apk/app-universal-release.apk emulator-out/viewer
+            bash scripts/ci/files.sh apk/app-universal-release.apk emulator-out/files
       - uses: actions/upload-artifact@v7
         if: always()
         with:
