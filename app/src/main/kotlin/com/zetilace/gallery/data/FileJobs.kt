@@ -158,7 +158,10 @@ class FileJobs internal constructor(
                 removed = if (isMove) job.items.map { it.source } else emptyList(),
                 added = job.items.map { it.target },
             )
-            execute(job, target, started)
+            execute(job, target, started).also { all ->
+                // What could not be put back on a card may work now, instead of at the next job.
+                if (all.any { it is FileOutcome.Failed }) recover()
+            }
         } else {
             job.items.map { FileOutcome.Failed(FailureReason.Cancelled, "") }
         }

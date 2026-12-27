@@ -8,6 +8,7 @@ import android.provider.DocumentsContract.Document
 import android.system.OsConstants
 import android.util.Log
 import com.zetilace.gallery.core.CardFiles
+import com.zetilace.gallery.core.FileStamp
 import java.io.File
 import java.io.FileNotFoundException
 
@@ -55,11 +56,26 @@ internal class CardDocuments(private val context: Context) : CardFiles {
         0
     }
 
-    override fun rename(from: ByteArray, to: ByteArray): Int = attempt {
+    override fun rename(from: ByteArray, to: ByteArray): Int {
         val source = File(from.decodeToString())
         val target = File(to.decodeToString())
+        val stamp = FileStamp(source.length(), source.lastModified())
+        val result = attempt { move(source, target) }
+        // Android 9 fails after it has renamed the file, because it then looks for the old name.
+        return if (result != 0 && hasMoved(source, target, stamp)) 0 else result
+    }
+
+    private fun hasMoved(source: File, target: File, stamp: FileStamp): Boolean {
+        // Unlike asking for a file, this never returns what the storage remembers from before.
+        val before = source.parentFile?.list() ?: return false
+        val after = target.parentFile?.list() ?: return false
+        return source.name !in before && target.name in after &&
+            FileStamp(target.length(), target.lastModified()) == stamp
+    }
+
+    private fun move(source: File, target: File): Int {
         val isSameFolder = source.parent == target.parent
-        when {
+        return when {
             cardOf(source.path) != cardOf(target.path) -> -OsConstants.EXDEV
             !isSameFolder && source.name != target.name -> -OsConstants.EXDEV
             target.exists() -> -OsConstants.EEXIST

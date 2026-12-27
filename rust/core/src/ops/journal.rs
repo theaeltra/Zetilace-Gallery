@@ -9,7 +9,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::SystemTime;
 
 use super::Documents;
-use super::disk::{look, sync_folder};
+use super::disk::{is_listed, look, sync_folder};
 use super::documents::remove_file;
 use super::name::{folded, numbered};
 use crate::bytes::Reader;
@@ -438,6 +438,7 @@ fn settle(
         return Ok(None);
     }
     let is_replaced = look(&replaced.from)?.is_none()
+        && is_listed(&replaced.target)?
         && look(&replaced.target)?
             .is_some_and(|found| found.is_file() && found.len() == replaced.len);
     if is_replaced {

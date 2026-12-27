@@ -97,7 +97,7 @@ Kerjakan berurutan. Centang tugas setelah CI hijau pada commit yang memuatnya. *
 
 ## Fase 8: Pemantapan
 
-- [ ] Matriks emulator API 26, 29, 30, 33, 36
+- [ ] Matriks emulator API 26, 28, 29, 30, 33, 36
 - [ ] Layar kecil, tablet, landscape, font 200%, TalkBack
 - [ ] R8 aktif, aturan keep untuk JNI, ukuran APK dicatat
 - [ ] Audit: tidak ada izin internet, tidak ada rahasia di repo

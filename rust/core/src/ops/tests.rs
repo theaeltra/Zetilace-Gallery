@@ -32,6 +32,8 @@ struct Place {
     root: PathBuf,
     /// Folders that are on a card, as of the last job.
     card: Cell<&'static [&'static str]>,
+    /// Which rename on the card of the next job reports an error although it worked.
+    lie: Cell<Option<usize>>,
 }
 
 impl Place {
@@ -45,6 +47,7 @@ impl Place {
         let place = Self {
             root: std::env::temp_dir().join(name),
             card: Cell::new(&[]),
+            lie: Cell::new(None),
         };
         for folder in ["from", "to"] {
             fs::create_dir_all(place.path(folder)).unwrap();
@@ -83,7 +86,11 @@ impl Place {
     /// Makes the folders on the card read-only for as long as the result lives.
     fn insert_card(&self) -> Card {
         let folders = self.card.get().iter().map(|folder| self.path(folder));
-        let card = Card(folders.collect());
+        let card = Card {
+            folders: folders.collect(),
+            renames: Cell::new(0),
+            lie: self.lie.take(),
+        };
         card.set_mode(0o555);
         card
     }
@@ -142,11 +149,15 @@ fn files(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
 
 /// Folders on a memory card before Android 11: the app can only read them, and the system changes
 /// files on its behalf.
-struct Card(Vec<PathBuf>);
+struct Card {
+    folders: Vec<PathBuf>,
+    renames: Cell<usize>,
+    lie: Option<usize>,
+}
 
 impl Card {
     fn set_mode(&self, mode: u32) {
-        for folder in &self.0 {
+        for folder in &self.folders {
             fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
         }
     }
@@ -167,7 +178,7 @@ impl Drop for Card {
 
 impl Documents for Card {
     fn covers(&self, path: &Path) -> bool {
-        self.0.iter().any(|folder| path.starts_with(folder))
+        self.folders.iter().any(|folder| path.starts_with(folder))
     }
 
     fn create(&self, path: &Path) -> io::Result<File> {
@@ -183,7 +194,12 @@ impl Documents for Card {
         if fs::symlink_metadata(to).is_ok() {
             return Err(io::ErrorKind::AlreadyExists.into());
         }
-        self.as_system(|| fs::rename(from, to))
+        self.as_system(|| fs::rename(from, to))?;
+        let count = self.renames.replace(self.renames.get() + 1);
+        if self.lie == Some(count) {
+            return Err(Errno::NOENT.into());
+        }
+        Ok(())
     }
 
     fn remove(&self, path: &Path) -> io::Result<()> {
@@ -581,6 +597,51 @@ fn replacing_loses_nothing_at_any_step() {
                     }
                     let context = format!(
                         "{action:?} {step:?} {is_crash} {} {:?}",
+                        fake.other_volume, fake.card
+                    );
+                    assert_eq!(place.journals(), 0, "{context}");
+                    let (from, to) = (place.list("from"), place.list("to"));
+                    assert_eq!(to.keys().collect::<Vec<_>>(), ["a.jpg"], "{context}");
+                    let is_new = to["a.jpg"] == content;
+                    assert!(is_new || to["a.jpg"] == "old", "{context}");
+                    let original = from.get("a.jpg").is_some_and(|found| *found == content);
+                    assert!(is_new || original, "{context}: nothing left");
+                });
+            }
+        }
+    }
+}
+
+/// Android 9 renames a file on a card and then reports that it does not exist.
+#[test]
+fn a_rename_that_works_but_reports_an_error_loses_nothing() {
+    let content = "content".repeat(200_000);
+    for action in [Action::Copy, Action::Move] {
+        for lie in 0..3 {
+            for fails in [false, true] {
+                each_way(|fake, atomic_rename| {
+                    let place = risky_place();
+                    let fake = Fake {
+                        other_volume: fake.other_volume,
+                        card: fake.card,
+                        on_step: Some(Box::new(move |now| {
+                            if fails && now == Step::OldKept {
+                                return Err(Errno::IO.into());
+                            }
+                            Ok(())
+                        })),
+                        ..Fake::default()
+                    };
+                    let job = Job {
+                        action,
+                        items: vec![place.item("from/a.jpg", "to/a.jpg", Conflict::Replace)],
+                        atomic_rename,
+                    };
+                    place.lie.set(Some(lie));
+                    assert!(!place.crash(&fake, &job));
+                    place.recover();
+                    let context = format!(
+                        "{action:?} {lie} {fails} {} {:?}",
                         fake.other_volume, fake.card
                     );
                     assert_eq!(place.journals(), 0, "{context}");

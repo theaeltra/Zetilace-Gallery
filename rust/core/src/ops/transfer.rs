@@ -8,7 +8,9 @@ use std::sync::atomic::Ordering;
 use rustix::fs::{Advice, fadvise};
 use rustix::io::Errno;
 
-use super::disk::{Limits, Real, Step, System, identity, look, rename_to_free, sync_folder};
+use super::disk::{
+    Limits, Real, Step, System, identity, is_listed, look, rename_to_free, sync_folder,
+};
 use super::documents::{create_file, remove_file};
 use super::journal::{self, Journal, Original};
 use super::name::{folded, numbered};
@@ -444,7 +446,11 @@ impl Run<'_> {
     fn replace_document(&mut self, index: usize, from: &Path, target: &Path) -> io::Result<()> {
         let len = fs::symlink_metadata(from)?.len();
         let old = self.journal.replace(index, from, target, len)?;
-        self.documents.rename(target, &old)?;
+        if let Err(error) = self.documents.rename(target, &old) {
+            // An error does not prove that nothing happened. Android 9 reports one after renaming.
+            self.is_clean &= is_listed(&old).is_ok_and(|is_kept| !is_kept);
+            return Err(error);
+        }
         let renamed = self
             .system
             .step(Step::OldKept)
