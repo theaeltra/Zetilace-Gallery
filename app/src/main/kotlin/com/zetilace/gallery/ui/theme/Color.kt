@@ -16,6 +16,12 @@ data class ZetilaceColors(
     val viewerBackground: Color,
 )
 
+/** Text and icons on top of photos, the same in both themes. */
+val OnPhoto = Color(0xFFFFFFFF)
+
+/** Fades in behind [OnPhoto] so that it stays readable on bright photos. */
+val PhotoScrim = Color(0x99000000)
+
 val LightColors = ZetilaceColors(
     background = Color(0xFFFAF9F5),
     surface = Color(0xFFFFFFFF),

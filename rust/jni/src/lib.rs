@@ -352,6 +352,26 @@ pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeViewSecti
         .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+/// Names of the volumes that the volume numbers of items refer to, as UTF-8 lines.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeViewVolumes<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    view: jlong,
+) -> JByteArray<'local> {
+    env.with_env(|env| -> Result<_> {
+        let view = VIEWS.get(view)?;
+        let names: Vec<&str> = view
+            .snapshot()
+            .volumes()
+            .iter()
+            .map(|volume| volume.name.as_str())
+            .collect();
+        Ok(env.byte_array_from_slice(names.join("\n").as_bytes())?)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
 /// Absolute path of the item with the given snapshot index, as UTF-8.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeViewPath<'local>(

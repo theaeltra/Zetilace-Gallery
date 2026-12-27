@@ -43,6 +43,7 @@ internal object NativeCore {
     @JvmStatic external fun nativeViewItems(view: Long, items: ByteBuffer)
     @JvmStatic external fun nativeViewRows(view: Long, columns: Int): LongArray
     @JvmStatic external fun nativeViewSections(view: Long): LongArray
+    @JvmStatic external fun nativeViewVolumes(view: Long): ByteArray
     @JvmStatic external fun nativeViewPath(view: Long, index: Int): ByteArray
     @JvmStatic external fun nativeViewClose(view: Long)
 }

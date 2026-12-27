@@ -1,0 +1,117 @@
+package com.zetilace.gallery.ui.library
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import com.zetilace.gallery.R
+import com.zetilace.gallery.core.MediaKind
+import com.zetilace.gallery.data.MediaThumb
+import com.zetilace.gallery.ui.icons.ZetilaceIcons
+import com.zetilace.gallery.ui.theme.OnPhoto
+import com.zetilace.gallery.ui.theme.PhotoScrim
+import com.zetilace.gallery.ui.theme.ZetilaceTheme
+
+/** One square of the grid. [onSettled] is called once the thumbnail is there or has failed. */
+@Composable
+internal fun PhotoCell(thumb: MediaThumb, durationMs: Int, day: String?, onSettled: () -> Unit) {
+    val context = LocalContext.current
+    val request = remember(thumb, context) {
+        ImageRequest.Builder(context)
+            .data(thumb)
+            .size(thumb.size.px)
+            .placeholderMemoryCacheKey(thumb.copy(size = thumb.size.other).key)
+            .build()
+    }
+    var isMissing by remember(thumb) { mutableStateOf(false) }
+    val kind = stringResource(
+        when (thumb.kind) {
+            MediaKind.Photo -> R.string.kind_photo
+            MediaKind.Video -> R.string.kind_video
+            MediaKind.Animation -> R.string.kind_animation
+        },
+    )
+    val badge = when (thumb.kind) {
+        MediaKind.Photo -> null
+        MediaKind.Video -> if (durationMs > 0) formatDuration(durationMs) else kind
+        MediaKind.Animation -> kind
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ZetilaceTheme.colors.surfaceSubtle)
+            .clearAndSetSemantics {
+                role = Role.Image
+                contentDescription = listOfNotNull(kind, badge.takeIf { it != kind }, day).joinToString()
+            },
+    ) {
+        if (isMissing) {
+            Icon(
+                imageVector = ZetilaceIcons.MissingImage,
+                contentDescription = null,
+                modifier = Modifier.align(Alignment.Center).size(24.dp),
+                tint = ZetilaceTheme.colors.textSecondary,
+            )
+        }
+        AsyncImage(
+            model = request,
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            onSuccess = { onSettled() },
+            onError = {
+                isMissing = true
+                onSettled()
+            },
+            contentScale = ContentScale.Crop,
+        )
+        if (badge != null) {
+            Text(
+                text = badge,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(BadgeScrim)
+                    .padding(start = 4.dp, top = 12.dp, end = 6.dp, bottom = 3.dp),
+                style = ZetilaceTheme.typography.caption,
+                color = OnPhoto,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+private val BadgeScrim = Brush.verticalGradient(listOf(Color.Transparent, PhotoScrim))
+
+/** `0:07`, `12:30` or `1:02:03`. */
+internal fun formatDuration(ms: Int): String {
+    val seconds = ms / 1000
+    val hours = seconds / 3600
+    val minutes = seconds / 60 % 60
+    val rest = (seconds % 60).toString().padStart(2, '0')
+    return if (hours > 0) "$hours:${minutes.toString().padStart(2, '0')}:$rest" else "$minutes:$rest"
+}

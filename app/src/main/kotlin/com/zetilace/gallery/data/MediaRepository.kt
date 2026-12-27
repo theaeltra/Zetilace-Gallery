@@ -5,9 +5,12 @@ import android.database.ContentObserver
 import android.net.Uri
 import android.provider.MediaStore
 import android.util.Log
+import com.zetilace.gallery.core.LibraryQuery
+import com.zetilace.gallery.core.LibraryView
 import com.zetilace.gallery.core.MediaLibrary
 import com.zetilace.gallery.core.NativeCore
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -15,7 +18,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class SyncStatus { Running, Done, Failed }
 
@@ -37,6 +42,7 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
     private val _state = MutableStateFlow<LibraryState>(LibraryState.Loading)
     val state: StateFlow<LibraryState> = _state.asStateFlow()
 
+    private val library = CompletableDeferred<MediaLibrary>()
     private val requests = Channel<Unit>(Channel.CONFLATED)
     private var started = false
     private var visibleActivities = 0
@@ -73,6 +79,10 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
         requests.trySend(Unit)
     }
 
+    /** Runs [block] with a sorted view of the current media. The view is closed afterwards. */
+    suspend fun <T> read(query: LibraryQuery, block: (LibraryView) -> T): T =
+        withContext(Dispatchers.IO) { library.await().view(query).use(block) }
+
     private suspend fun keepInSync() {
         try {
             NativeCore.load()
@@ -81,7 +91,9 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
             _state.value = LibraryState.Unsupported
             return
         }
+        if (TestData.isOn(context)) return showTestData()
         val library = MediaLibrary(File(context.filesDir, "index.zgi"))
+        this.library.complete(library)
         val sync = MediaStoreSync(context, library)
         var status = SyncStatus.Running
         fun publish() {
@@ -116,6 +128,15 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
                 Log.w(TAG, "Could not save the index", e)
             }
         }
+    }
+
+    /** Debug builds only, see [TestData]. */
+    private suspend fun showTestData() {
+        access.first { it != MediaAccess.None }
+        val library = MediaLibrary(File(context.cacheDir, "test.zgi"))
+        TestData.fill(context, library)
+        this.library.complete(library)
+        _state.value = LibraryState.Ready(library.generation, library.count, SyncStatus.Done)
     }
 
     private companion object {

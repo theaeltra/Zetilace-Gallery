@@ -16,9 +16,18 @@
     <string name="library_empty">No photos or videos yet. New ones appear here by themselves.</string>
     <string name="library_failed">The media on this device could not be read.</string>
     <string name="library_unsupported">This APK does not match your device. Install the universal APK instead.</string>
+    <string name="library_photo_size">Change photo size</string>
+    <string name="library_fast_scroll">Fast scroll</string>
+    <string name="albums_title">Albums</string>
+    <string name="albums_coming">Albums are not part of this version yet. All your media is in the Library.</string>
+    <string name="kind_photo">Photo</string>
+    <string name="kind_video">Video</string>
+    <string name="kind_animation">GIF</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
     <string name="retry">Try again</string>
     <plurals name="media_count">
-        <item quantity="one">%1$d item</item>
-        <item quantity="other">%1$d items</item>
+        <item quantity="one">%1$s item</item>
+        <item quantity="other">%1$s items</item>
     </plurals>
 </resources>

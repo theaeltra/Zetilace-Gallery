@@ -16,8 +16,17 @@
     <string name="library_empty">Belum ada foto atau video. Yang baru akan muncul di sini dengan sendirinya.</string>
     <string name="library_failed">Media di perangkat ini tidak bisa dibaca.</string>
     <string name="library_unsupported">APK ini tidak cocok dengan HP kamu. Pasang APK universal sebagai gantinya.</string>
+    <string name="library_photo_size">Ubah ukuran foto</string>
+    <string name="library_fast_scroll">Gulir cepat</string>
+    <string name="albums_title">Album</string>
+    <string name="albums_coming">Album belum ada di versi ini. Semua media kamu ada di Pustaka.</string>
+    <string name="kind_photo">Foto</string>
+    <string name="kind_video">Video</string>
+    <string name="kind_animation">GIF</string>
+    <string name="today">Hari ini</string>
+    <string name="yesterday">Kemarin</string>
     <string name="retry">Coba lagi</string>
     <plurals name="media_count">
-        <item quantity="other">%1$d item</item>
+        <item quantity="other">%1$s item</item>
     </plurals>
 </resources>

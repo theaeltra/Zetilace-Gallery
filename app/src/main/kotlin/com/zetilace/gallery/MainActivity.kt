@@ -7,7 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.zetilace.gallery.ui.library.LibraryRoute
+import com.zetilace.gallery.ui.home.HomeRoute
 import com.zetilace.gallery.ui.library.LibraryViewModel
 import com.zetilace.gallery.ui.theme.ZetilaceTheme
 
@@ -21,7 +21,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            ZetilaceTheme { LibraryRoute(library) }
+            ZetilaceTheme { HomeRoute(library) }
         }
     }
 

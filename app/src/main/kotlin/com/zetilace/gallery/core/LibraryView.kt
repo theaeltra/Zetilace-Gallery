@@ -69,12 +69,16 @@ class LibraryView private constructor(private val handle: Long) : AutoCloseable 
     val items: MediaItems
     val sections: Sections
 
+    /** Names of the volumes that [MediaItems.volume] refers to. */
+    val volumes: List<String>
+
     init {
         val size = NativeCore.nativeViewSize(handle)
         val buffer = ByteBuffer.allocateDirect(size * MediaItems.LENGTH)
         NativeCore.nativeViewItems(handle, buffer)
         items = MediaItems(buffer, size)
         sections = Sections(NativeCore.nativeViewSections(handle))
+        volumes = NativeCore.nativeViewVolumes(handle).decodeToString().split('\n')
     }
 
     /** Each value is a [GridRow]. */
