@@ -67,10 +67,16 @@ wait_for_text "Back"
 wait_for_text "January 1, 2001"
 sleep 3
 screenshot large
-adb shell "input tap $middle $((height / 2)); input tap $middle $((height / 2))"
-sleep 4
+# A double tap through adb is too slow to count as one.
+tap_text "More options"
+tap_text "Zoom in"
+tap_text "More options"
+wait_for_text "Zoom out"
+adb shell input keyevent KEYCODE_BACK
+sleep 3
 screenshot large-zoomed
 check_alive
+if [ "$sdk" -ge 29 ]; then adb shell pm revoke "$app" android.permission.ACCESS_MEDIA_LOCATION; fi
 start_app
 tap_text "$large"
 tap_text "Info"

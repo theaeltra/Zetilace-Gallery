@@ -3,7 +3,7 @@
 sdk="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
 mkdir -p "$out/screenshots"
 
-fail() { echo "::error::API $sdk: $*"; exit 1; }
+fail() { echo "::error::API $sdk: $*" >&2; exit 1; }
 
 save_state() {
     adb logcat -d > "$out/logcat.txt" || true
@@ -73,6 +73,7 @@ check_alive() {
 
 install_app() {
     adb shell settings put global hide_error_dialogs 1
+    adb shell settings put secure immersive_mode_confirmations confirmed
     adb install -r "$apk"
     adb logcat -G 16M
     # Android 8 refuses now and then while the log is busy. Older lines are not about this app anyway.
