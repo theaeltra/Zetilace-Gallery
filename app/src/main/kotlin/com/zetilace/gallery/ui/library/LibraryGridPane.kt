@@ -111,12 +111,15 @@ internal fun LibraryGridPane(
     onOpen: (volume: String, id: Long) -> Unit,
 ) {
     // Putting the list back in place stops a fling, so new content waits for its end.
-    var grid by remember { mutableStateOf(latest) }
+    var shown by remember { mutableStateOf(latest) }
     LaunchedEffect(latest) {
         snapshotFlow { state.list.isScrollInProgress || selection.isDragging }.first { !it }
         selection.show(latest)
-        grid = latest
+        shown = latest
     }
+    // A plain value: the list calls the lambdas below again before the next composition, and a new grid would not
+    // match the geometry that they hold.
+    val grid = shown
     DisposableEffect(state) {
         onDispose { state.scale = 1f }
     }
