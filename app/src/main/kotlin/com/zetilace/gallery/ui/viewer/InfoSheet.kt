@@ -20,7 +20,9 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,7 +63,15 @@ internal fun InfoSheet(item: ViewerItem, onDismiss: () -> Unit) {
         attempt++
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = ZetilaceTheme.colors.surface) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        // With a half open state, going back from the full sheet would not close it.
+        sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        ),
+        containerColor = ZetilaceTheme.colors.surface,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
