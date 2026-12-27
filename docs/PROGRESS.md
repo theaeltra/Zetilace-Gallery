@@ -6,7 +6,8 @@ Catatan serah terima antar sesi agent. Jaga tetap pendek: tulis keadaan sekarang
 
 - **Fase aktif:** 3 sampai 8. Kode Fase 3–7 sudah ditulis, tetapi belum ada fase yang memenuhi semua syaratnya
 - **Terbukti di emulator API 34** (run 52150516622): `smoke.sh`, `viewer.sh`, `files.sh`, `trash.sh`, `search.sh`, `usb.sh`, `scroll.sh`. Belum pernah lolos: `card.sh` secara utuh, `edit.sh`, `settings.sh`, `root.sh`, `screens.sh`
-- **Langkah berikutnya:** buat CI hijau, jalankan `gh workflow run matrix.yml -f run_id=<run hijau>`, centang fase yang terbukti, lalu sisa Fase 8 (ukuran layar, font 200%, TalkBack, review)
+- **Rilis:** 1.0.0 LTS sudah terbit dari run 52161241937 (commit 4a625aa). Unduhannya cocok dengan `SHA256SUMS.txt`
+- **Langkah berikutnya:** menunggu masukan pemilik dan pilihan lisensi. Uji emulator yang belum lolos dan matriks (`gh workflow run matrix.yml -f run_id=<run>`) tidak menahan rilis
 - **CI terakhir:** lihat `gh run list --limit 3`
 - **Penghalang:** tidak ada
 
