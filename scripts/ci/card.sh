@@ -120,6 +120,8 @@ check_alive
 echo "== Replace files on the card"
 cp "$work/media/IMG_2.png" "$work/media/IMG_1.png"
 adb push "$work/media/IMG_1.png" "$pictures/Inside/IMG_1.png" > /dev/null
+# The row may be gone after writing to the file from outside.
+scan "$pictures/Inside/IMG_1.png"
 changed="$(local_sums)"
 open_albums
 wait_for_text "OnCard, 5 items"

@@ -13,7 +13,7 @@ source "$(dirname "$0")/device.sh"
 
 # Drags the fast scroller to a screen height. It hides soon after scrolling, so scroll first.
 drag_scroller() {
-    adb shell input swipe "$middle" $((height / 2)) "$middle" $((height / 2 + $2)) 200
+    adb shell input swipe "$middle" $((height / 2)) "$middle" $((height / 2 + $2)) 400
     wait_for_text "Fast scroll"
     local left top right bottom x
     read -r left top right bottom <<< "$(bounds_of "Fast scroll")"
@@ -38,9 +38,11 @@ expect_label() {
     [ "$label" = "$1" ] || fail "$2: the grid moved from '$1' to '$label'"
 }
 
+# Each event waits for the app. If the first one takes longer than the whole swipe, no movement is sent and the
+# swipe becomes a tap, so it must not be too short.
 fling() {
     for _ in $(seq 1 "$1"); do
-        adb shell input swipe "$middle" "$2" "$middle" "$3" 80
+        adb shell input swipe "$middle" "$2" "$middle" "$3" 300
     done
 }
 
@@ -66,6 +68,8 @@ wait_for_text "Library"
 wait_for_text "Change photo size"
 sleep 3
 screenshot top
+# The very first touch is the slowest.
+adb shell input swipe "$middle" $((height * 3 / 4)) "$middle" $((height / 2)) 1500
 adb shell dumpsys gfxinfo "$app" reset > /dev/null
 fling 60 $((height * 3 / 4)) $((height / 5))
 adb shell dumpsys gfxinfo "$app" > "$out/gfxinfo.txt"
