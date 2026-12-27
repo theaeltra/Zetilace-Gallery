@@ -21,7 +21,9 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import kotlinx.coroutines.delay
 
 /** The only player of the viewer. It exists from the first playback until the viewer closes. */
@@ -131,7 +133,10 @@ class VideoState(private val context: Context) {
         durationMs = player.duration.takeIf { it != C.TIME_UNSET } ?: 0
     }
 
-    private fun create(): ExoPlayer = ExoPlayer.Builder(context)
+    /** Only plays files. The default sources throw on links to streams, which other apps may send. */
+    @OptIn(UnstableApi::class)
+    private fun create(): ExoPlayer = ExoPlayer
+        .Builder(context, ProgressiveMediaSource.Factory(DefaultDataSource.Factory(context)))
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .setHandleAudioBecomingNoisy(true)
         .build()

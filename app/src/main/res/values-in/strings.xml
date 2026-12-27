@@ -29,6 +29,8 @@
     <string name="viewer_more">Opsi lain</string>
     <string name="viewer_share">Bagikan</string>
     <string name="viewer_info">Info</string>
+    <string name="viewer_zoom_in">Perbesar</string>
+    <string name="viewer_zoom_out">Perkecil</string>
     <string name="viewer_open_with">Buka dengan</string>
     <string name="viewer_wallpaper">Jadikan wallpaper</string>
     <string name="viewer_failed">File ini tidak bisa dibuka.</string>

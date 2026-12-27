@@ -107,6 +107,7 @@ fun HomeScreen(
 
     var viewed by rememberSaveable { mutableStateOf<MediaRef?>(null) }
     var isFresh by remember { mutableStateOf(false) }
+    val isViewing = viewed != null && library is LibraryUiState.Content
 
     val content = @Composable { bottomPadding: Dp ->
         when (tab) {
@@ -127,7 +128,7 @@ fun HomeScreen(
             Modifier
                 .fillMaxSize()
                 .background(ZetilaceTheme.colors.background)
-                .then(if (viewed != null) Modifier.clearAndSetSemantics {} else Modifier),
+                .then(if (isViewing) Modifier.clearAndSetSemantics {} else Modifier),
         ) {
             if (maxWidth >= 840.dp) {
                 Row(Modifier.fillMaxSize()) {

@@ -56,7 +56,8 @@ internal class TileSource private constructor(
             }
         } catch (_: IOException) {
             null
-        } catch (_: SecurityException) {
+        } catch (_: RuntimeException) {
+            // Providers of other apps may throw anything.
             null
         }
 

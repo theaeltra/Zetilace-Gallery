@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -39,6 +38,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -62,6 +62,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -93,6 +94,9 @@ private val StripGap = 2.dp
 /** From this distance on, the strip jumps instead of running past all thumbnails in between. */
 private const val STRIP_JUMP = 20
 
+/** While skimming, only photos that stay for this long get their date looked up. */
+private const val SKIM_DELAY_MS = 150L
+
 @Composable
 internal fun ViewerControls(
     items: ViewerItems,
@@ -108,7 +112,8 @@ internal fun ViewerControls(
             enter = fadeIn(),
             exit = fadeOut(),
         ) {
-            TopBar(item, onClose)
+            val page = state.pager.currentPage.coerceIn(0, items.size - 1)
+            TopBar(item, state, state.pages[items.key(page)], onClose)
         }
         AnimatedVisibility(
             visible = state.showsControls,
@@ -129,10 +134,13 @@ private fun Modifier.bar(sides: WindowInsetsSides): Modifier = fillMaxWidth()
     .windowInsetsPadding(stableInsets.only(sides))
 
 @Composable
-private fun TopBar(item: ViewerItem, onClose: () -> Unit) {
+private fun TopBar(item: ViewerItem, state: ViewerState, page: PageState?, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val details by produceState(MediaDetails(), item.uri) { value = loadDetails(context, item.uri) }
+    val details by produceState(MediaDetails(), item.uri) {
+        if (state.isSkimming) delay(SKIM_DELAY_MS)
+        value = loadDetails(context, item.uri)
+    }
     val dateMs = details.dateMs
     Row(
         modifier = Modifier.bar(WindowInsetsSides.Horizontal + WindowInsetsSides.Top).padding(horizontal = 4.dp),
@@ -167,15 +175,25 @@ private fun TopBar(item: ViewerItem, onClose: () -> Unit) {
         }
         Box(Modifier.size(48.dp)) {
             // Android does not allow passing on a plain path.
-            if (item.uri.isFile) return@Box
+            val canPassOn = !item.uri.isFile
+            val canZoom = page?.canZoom == true
+            if (!canPassOn && !canZoom) return@Box
             var isOpen by remember { mutableStateOf(false) }
             BarButton(ZetilaceIcons.More, R.string.viewer_more) { isOpen = true }
             DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
-                MenuItem(R.string.viewer_open_with) {
-                    isOpen = false
-                    scope.launch { openMediaWith(context, item.uri, item.kind) }
+                if (page != null && canZoom) {
+                    MenuItem(if (page.zoom.isZoomed) R.string.viewer_zoom_out else R.string.viewer_zoom_in) {
+                        isOpen = false
+                        page.toggleZoom(scope)
+                    }
                 }
-                if (item.kind != MediaKind.Video) {
+                if (canPassOn) {
+                    MenuItem(R.string.viewer_open_with) {
+                        isOpen = false
+                        scope.launch { openMediaWith(context, item.uri, item.kind) }
+                    }
+                }
+                if (canPassOn && item.kind != MediaKind.Video) {
                     MenuItem(R.string.viewer_wallpaper) {
                         isOpen = false
                         scope.launch { setAsWallpaper(context, item.uri, item.kind) }
@@ -192,7 +210,7 @@ private fun BottomBar(items: ViewerItems, item: ViewerItem, state: ViewerState, 
     val scope = rememberCoroutineScope()
     Column(Modifier.bar(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)) {
         if (video.uri == item.uri && video.durationMs > 0) Timeline(video)
-        if (items.size > 1) Strip(items, state.pager)
+        if (items.size > 1) Strip(items, state)
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -219,9 +237,16 @@ private fun VideoButtons(video: VideoState) {
     val speedLabel = stringResource(R.string.viewer_speed)
     val locale = LocalLocale.current.platformLocale
     val speed = remember(locale, video.speed) { NumberFormat.getInstance(locale).format(video.speed) }
-    TextButton(onClick = video::nextSpeed, modifier = Modifier.semantics { contentDescription = speedLabel }) {
+    val speedValue = stringResource(R.string.viewer_speed_value, speed)
+    TextButton(
+        onClick = video::nextSpeed,
+        modifier = Modifier.semantics {
+            contentDescription = speedLabel
+            stateDescription = speedValue
+        },
+    ) {
         Text(
-            text = stringResource(R.string.viewer_speed_value, speed),
+            text = speedValue,
             style = ZetilaceTheme.typography.body,
             fontWeight = FontWeight.SemiBold,
             color = ZetilaceTheme.colors.textPrimary,
@@ -279,10 +304,10 @@ private fun TimeText(ms: Long) {
 
 /** Follows the pager, or leads it while it is dragged. Only a shortcut, so hidden from TalkBack. */
 @Composable
-private fun Strip(viewerItems: ViewerItems, pager: PagerState) {
+private fun Strip(viewerItems: ViewerItems, state: ViewerState) {
+    val pager = state.pager
     val list = rememberLazyListState(initialFirstVisibleItemIndex = pager.currentPage)
     val isDragged by list.interactionSource.collectIsDraggedAsState()
-    var isScrubbing by remember { mutableStateOf(false) }
     val halfCellPx = with(LocalDensity.current) { (StripCellWidth / 2).toPx() }
     val center by remember(list, halfCellPx) {
         derivedStateOf {
@@ -292,21 +317,22 @@ private fun Strip(viewerItems: ViewerItems, pager: PagerState) {
     LaunchedEffect(list) {
         snapshotFlow { isDragged to list.isScrollInProgress }.collectLatest { (isDragged, isScrolling) ->
             if (isDragged) {
-                isScrubbing = true
+                state.isSkimming = true
             } else if (!isScrolling) {
                 // Between the end of a drag and its fling, nothing moves for a moment.
                 delay(50)
-                isScrubbing = false
+                state.isSkimming = false
             }
         }
     }
+    DisposableEffect(state) { onDispose { state.isSkimming = false } }
     LaunchedEffect(list, pager) {
-        snapshotFlow { if (isScrubbing) center else -1 }.collect { page ->
+        snapshotFlow { if (state.isSkimming) center else -1 }.collect { page ->
             if (page in 0 until pager.pageCount && page != pager.currentPage) pager.requestScrollToPage(page)
         }
     }
     LaunchedEffect(list, pager) {
-        snapshotFlow { if (isScrubbing) -1 else pager.currentPage }.collectLatest { page ->
+        snapshotFlow { if (state.isSkimming) -1 else pager.currentPage }.collectLatest { page ->
             when {
                 page < 0 -> Unit
                 abs(page - center) > STRIP_JUMP -> list.scrollToItem(page)

@@ -29,6 +29,8 @@
     <string name="viewer_more">More options</string>
     <string name="viewer_share">Share</string>
     <string name="viewer_info">Info</string>
+    <string name="viewer_zoom_in">Zoom in</string>
+    <string name="viewer_zoom_out">Zoom out</string>
     <string name="viewer_open_with">Open with</string>
     <string name="viewer_wallpaper">Set as wallpaper</string>
     <string name="viewer_failed">This file could not be opened.</string>

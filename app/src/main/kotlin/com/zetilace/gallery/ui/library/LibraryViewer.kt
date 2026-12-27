@@ -3,7 +3,6 @@ package com.zetilace.gallery.ui.library
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,6 +16,7 @@ import com.zetilace.gallery.ui.viewer.LibraryItems
 import com.zetilace.gallery.ui.viewer.ViewerScreen
 import com.zetilace.gallery.ui.viewer.ViewerState
 import java.io.Serializable
+import kotlinx.coroutines.flow.first
 
 data class MediaRef(val volume: String, val id: Long) : Serializable
 
@@ -38,12 +38,14 @@ fun LibraryViewer(
 
     val currentOpened by rememberUpdatedState(opened)
     val currentOnShow by rememberUpdatedState(onShow)
-    // Changes together with the page below, so that the two always match.
+    // Changes together with the page below, so that the two always match. Not during a swipe, as
+    // that would cut it short.
     var items by remember { mutableStateOf(LibraryItems(grid)) }
     val state = remember { ViewerState(PagerState(start) { items.size }, isOpen = !isFresh) }
-    SideEffect {
+    LaunchedEffect(state, grid) {
         val old = items.grid
-        if (old === grid) return@SideEffect
+        if (old === grid) return@LaunchedEffect
+        snapshotFlow { state.pager.isScrollInProgress }.first { !it }
         val page = state.pager.currentPage
         val found = grid.find(old, page)
         items = LibraryItems(grid)
@@ -52,8 +54,10 @@ fun LibraryViewer(
 
     val barPx = with(LocalDensity.current) { CompactBarHeight.roundToPx() }
     LaunchedEffect(state, barPx) {
-        snapshotFlow { items.grid.refAt(state.pager.currentPage) }.collect { ref ->
-            if (ref == currentOpened) return@collect
+        snapshotFlow {
+            if (state.isSkimming) null else items.grid.refAt(state.pager.settledPage)
+        }.collect { ref ->
+            if (ref == null || ref == currentOpened) return@collect
             currentOnShow(ref)
             // The photo returns to its thumbnail, which has to be in view for that.
             gridState.reveal(ref.volume, ref.id, barPx)

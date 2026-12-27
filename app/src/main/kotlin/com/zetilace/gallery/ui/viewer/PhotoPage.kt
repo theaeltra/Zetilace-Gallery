@@ -1,12 +1,14 @@
 package com.zetilace.gallery.ui.viewer
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,11 +35,14 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil3.BitmapImage
+import coil3.annotation.ExperimentalCoilApi
 import coil3.compose.AsyncImage
+import coil3.compose.useExistingImageAsPlaceholder
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import com.zetilace.gallery.R
 import com.zetilace.gallery.data.thumbRequest
+import com.zetilace.gallery.ui.components.QuietButton
 import com.zetilace.gallery.ui.icons.ZetilaceIcons
 import com.zetilace.gallery.ui.theme.ZetilaceTheme
 import kotlin.math.roundToInt
@@ -56,9 +61,13 @@ private const val MAX_TILES = 48
 
 private enum class Detail { Unknown, Tiles, Whole }
 
-/** Shows the thumbnail, then the photo in screen size, then its details when zoomed in. */
+/**
+ * Shows the thumbnail, then the photo in screen size, then its details when zoomed in. While the user
+ * [skims][isSkimming] through many photos, the thumbnail has to do.
+ */
+@OptIn(ExperimentalCoilApi::class)
 @Composable
-internal fun PhotoPage(item: ViewerItem, page: PageState) {
+internal fun PhotoPage(item: ViewerItem, page: PageState, isSkimming: Boolean) {
     var isLoaded by remember(item) { mutableStateOf(false) }
     var isStill by remember(item) { mutableStateOf(false) }
     var hasFailed by remember(item) { mutableStateOf(false) }
@@ -69,16 +78,21 @@ internal fun PhotoPage(item: ViewerItem, page: PageState) {
     if (isStill) {
         LaunchedEffect(item, page) {
             snapshotFlow { page.zoom.isZoomed }.first { it }
-            val source = withContext(NonCancellable + Dispatchers.IO) { TileSource.open(context, item.uri) }
-            if (source == null) {
-                detail = Detail.Whole
-                return@LaunchedEffect
-            }
-            source.use {
+            var opened: TileSource? = null
+            try {
+                // The result of withContext is lost when the page leaves in the meantime.
+                withContext(NonCancellable + Dispatchers.IO) { opened = TileSource.open(context, item.uri) }
+                val source = opened
+                if (source == null) {
+                    detail = Detail.Whole
+                    return@LaunchedEffect
+                }
                 detail = Detail.Tiles
-                if (source.size.width <= (page.image?.width ?: 0f)) return@use
+                if (source.size.width <= (page.image?.width ?: 0f)) return@LaunchedEffect
                 page.image = Size(source.size.width.toFloat(), source.size.height.toFloat())
                 loadTiles(page, source, tiles)
+            } finally {
+                opened?.close()
             }
         }
     }
@@ -104,7 +118,7 @@ internal fun PhotoPage(item: ViewerItem, page: PageState) {
                 )
             }
             val viewport = page.viewport
-            if (!viewport.isEmpty()) {
+            if (!viewport.isEmpty() && (isLoaded || !isSkimming)) {
                 AsyncImage(
                     model = remember(item, viewport) {
                         ImageRequest.Builder(context)
@@ -112,6 +126,8 @@ internal fun PhotoPage(item: ViewerItem, page: PageState) {
                             .size(viewport.width.toInt(), viewport.height.toInt())
                             // A few photos would push all thumbnails of the grid out of memory.
                             .memoryCachePolicy(CachePolicy.DISABLED)
+                            // Keeps the photo visible while it is loaded again after a rotation.
+                            .useExistingImageAsPlaceholder(true)
                             .build()
                     },
                     contentDescription = null,
@@ -197,15 +213,28 @@ private fun DrawScope.drawTiles(page: PageState, tiles: Map<Tile, ImageBitmap>) 
 }
 
 @Composable
-internal fun FailedMessage(modifier: Modifier = Modifier) {
+internal fun FailedMessage(modifier: Modifier = Modifier, onRetry: (() -> Unit)? = null) {
+    val colors = ZetilaceTheme.colors
     Column(
-        modifier = modifier.padding(32.dp),
+        modifier = modifier
+            .padding(32.dp)
+            // Readable over the thumbnail and the black background too.
+            .background(colors.surface, RoundedCornerShape(12.dp))
+            .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Readable on black too, which is the background without controls.
-        val color = ZetilaceTheme.colors.accent
-        Icon(ZetilaceIcons.MissingImage, contentDescription = null, Modifier.size(40.dp), tint = color)
-        Text(stringResource(R.string.viewer_failed), style = ZetilaceTheme.typography.body, color = color)
+        Icon(
+            imageVector = ZetilaceIcons.MissingImage,
+            contentDescription = null,
+            modifier = Modifier.size(40.dp),
+            tint = colors.textSecondary,
+        )
+        Text(
+            text = stringResource(R.string.viewer_failed),
+            style = ZetilaceTheme.typography.body,
+            color = colors.textPrimary,
+        )
+        if (onRetry != null) QuietButton(stringResource(R.string.retry), onRetry, Modifier)
     }
 }

@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.center
 import androidx.compose.ui.geometry.lerp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -65,6 +66,9 @@ class PageState(val canZoom: Boolean, image: Size?) {
     fun doubleTap(scope: CoroutineScope, at: Offset) {
         if (canZoom) area?.let { animateTo(scope, it.doubleTap(zoom, at)) }
     }
+
+    /** The same as a double tap, for those who cannot do one. */
+    fun toggleZoom(scope: CoroutineScope) = doubleTap(scope, viewport.center)
 
     fun animateTo(scope: CoroutineScope, target: Zoom) {
         stop()

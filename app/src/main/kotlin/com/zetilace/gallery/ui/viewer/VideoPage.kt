@@ -57,7 +57,7 @@ internal fun VideoPage(item: ViewerItem, page: PageState, video: VideoState, sho
             )
         }
         if (hasFailed) {
-            FailedMessage(Modifier.align(Alignment.Center))
+            FailedMessage(Modifier.align(Alignment.Center), onRetry = { video.toggle(item.uri) })
         } else if (showsControls || !isPlaying) {
             IconButton(
                 onClick = { video.toggle(item.uri) },

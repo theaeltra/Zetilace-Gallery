@@ -20,6 +20,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.max
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /** Pager, controls, and the way between a thumbnail and the full screen. */
 @Stable
@@ -33,10 +36,16 @@ class ViewerState(val pager: PagerState, isOpen: Boolean) {
     /** How far the photo was dragged to close the viewer. */
     var pull by mutableStateOf(Offset.Zero)
         private set
+    private var pullBack: Job? = null
+
     var showsControls by mutableStateOf(true)
     var showsInfo by mutableStateOf(false)
     var isClosing by mutableStateOf(false)
         private set
+
+    /** Whether the user drags through the thumbnails at the bottom. */
+    var isSkimming by mutableStateOf(false)
+        internal set
 
     /** Pages in composition by key. */
     val pages = mutableStateMapOf<Long, PageState>()
@@ -45,6 +54,7 @@ class ViewerState(val pager: PagerState, isOpen: Boolean) {
     fun alpha(height: Float): Float = openness.value * (1 - pulled(height))
 
     suspend fun open(cell: Rect?) {
+        if (isClosing) return
         this.cell = cell
         openness.animateTo(1f, Motion)
     }
@@ -57,17 +67,21 @@ class ViewerState(val pager: PagerState, isOpen: Boolean) {
 
     /** Follows the back gesture, which may still be cancelled. */
     suspend fun peek(cell: Rect?, progress: Float) {
+        if (isClosing) return
         this.cell = cell
         openness.snapTo(1 - PEEK * progress)
     }
 
     fun pullBy(change: Offset) {
+        pullBack?.cancel()
         pull += change
     }
 
-    suspend fun endPull() {
+    /** Lets the photo return to its place, unless it is pulled again. */
+    fun endPull(scope: CoroutineScope) {
         val start = pull
-        Animatable(1f).animateTo(0f, Motion) { pull = start * value }
+        pullBack?.cancel()
+        pullBack = scope.launch { Animatable(1f).animateTo(0f, Motion) { pull = start * value } }
     }
 
     /** Places the pager. [fitted] is the size of the current photo at scale 1. */

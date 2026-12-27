@@ -44,6 +44,7 @@ import com.zetilace.gallery.data.MediaThumb
 import com.zetilace.gallery.ui.theme.ZetilaceTheme
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -75,8 +76,11 @@ fun ViewerScreen(
             video.pause()
             val page = currentPage()
             state.pages[items().key(page)]?.animateTo(scope, Zoom())
-            state.close(currentCellOf(page))
-            currentOnClosed()
+            try {
+                state.close(currentCellOf(page))
+            } finally {
+                if (isActive) currentOnClosed()
+            }
         }
     }
 
@@ -86,7 +90,7 @@ fun ViewerScreen(
             events.collect { state.peek(cell, it.progress) }
             close()
         } catch (e: CancellationException) {
-            scope.launch { if (!state.isClosing) state.open(cell) }
+            scope.launch { state.open(cell) }
             throw e
         }
     }
@@ -121,9 +125,11 @@ fun ViewerScreen(
             beyondViewportPageCount = 1,
             pageSpacing = 16.dp,
             userScrollEnabled = !state.isClosing,
-            key = shown::key,
+            // The pager may ask for a page of the previous list, so both read the current one.
+            key = { index -> items().let { if (index < it.size) it.key(index) else -1L - index } },
         ) { index ->
-            ViewerPage(shown[index], shown.key(index), state, video, scope, close)
+            val all = items()
+            if (index < all.size) ViewerPage(all[index], all.key(index), state, video, scope, close)
         }
         ViewerControls(shown, item, state, video, close)
     }
@@ -177,7 +183,7 @@ private fun ViewerPage(
                     page = page,
                     scope = scope,
                     onPull = state::pullBy,
-                    onPullEnd = { isClosing -> if (isClosing) onClose() else scope.launch { state.endPull() } },
+                    onPullEnd = { isClosing -> if (isClosing) onClose() else state.endPull(scope) },
                     onInfo = {
                         state.showsControls = true
                         state.showsInfo = true
@@ -188,7 +194,7 @@ private fun ViewerPage(
         if (item.kind == MediaKind.Video) {
             VideoPage(item, page, video, showsControls = state.showsControls && !state.isClosing)
         } else {
-            PhotoPage(item, page)
+            PhotoPage(item, page, state.isSkimming)
         }
     }
 }
