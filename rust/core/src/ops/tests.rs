@@ -84,8 +84,23 @@ impl Place {
         fs::read_dir(self.path("journal")).map_or(0, Iterator::count)
     }
 
-    fn recover(&self) -> usize {
+    fn recover(&self) -> Recovery {
         recover(&self.path("journal"), std::slice::from_ref(&self.0)).unwrap()
+    }
+
+    /// Runs a job that is expected to stop suddenly.
+    fn crash(&self, system: &dyn System, job: &Job) {
+        catch_unwind(AssertUnwindSafe(|| {
+            run_on(system, job, &Progress::default(), &self.path("journal"))
+        }))
+        .unwrap_err();
+    }
+
+    /// The unfinished copy of the first item of the job that was stopped.
+    fn part(&self) -> String {
+        let journal = fs::read_dir(self.path("journal")).unwrap().next().unwrap();
+        let job = journal.unwrap().file_name().into_string().unwrap();
+        format!("to/.zg-{job}-0.part")
     }
 }
 
@@ -390,12 +405,6 @@ fn an_error_at_any_step_loses_nothing() {
 
 #[test]
 fn a_crash_at_any_step_loses_nothing() {
-    let hook = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        if info.payload().downcast_ref::<&str>() != Some(&"power loss") {
-            hook(info);
-        }
-    }));
     for action in [Action::Copy, Action::Move] {
         for step in STEPS {
             for conflict in [Conflict::KeepBoth, Conflict::Replace] {
@@ -430,7 +439,7 @@ fn a_crash_at_any_step_loses_nothing() {
                     );
                     assert_eq!(place.journals(), usize::from(is_stopped));
                     assert_safe(&place, &context);
-                    assert_eq!(place.recover(), 0);
+                    assert_eq!(place.recover(), Recovery::default());
                     assert_eq!(place.journals(), 0);
                     assert_safe(&place, &context);
                     for (name, content) in place.list("to") {
@@ -463,17 +472,14 @@ fn recovery_waits_for_volumes_and_spares_other_files() {
     let items = vec![place.item("from/a.jpg", "to/a.jpg", Conflict::KeepBoth)];
     let job = job(Action::Move, items);
     let journals = place.path("journal");
-    catch_unwind(AssertUnwindSafe(|| {
-        run_on(&fake, &job, &Progress::default(), &journals)
-    }))
-    .unwrap_err();
+    place.crash(&fake, &job);
     assert_eq!(place.list("to").len(), 4);
 
     fs::rename(place.path("to"), place.path("unplugged")).unwrap();
-    assert_eq!(recover(&journals, &[]).unwrap(), 1);
+    assert_eq!(recover(&journals, &[]).unwrap().waiting, 1);
     assert_eq!(place.journals(), 1);
     fs::rename(place.path("unplugged"), place.path("to")).unwrap();
-    assert_eq!(place.recover(), 0);
+    assert_eq!(place.recover(), Recovery::default());
     assert_eq!(
         place.list("to"),
         files(&[(".zg-1-0.part", "of another job"), ("empty.jpg", "")])
@@ -487,7 +493,7 @@ fn a_damaged_journal_is_harmless() {
     place.write("to/a.jpg", "");
     fs::create_dir(place.path("journal")).unwrap();
     place.write("journal/123", "\u{1}\0\0\0 garbage that is no record");
-    assert_eq!(place.recover(), 0);
+    assert_eq!(place.recover(), Recovery::default());
     assert_eq!(place.journals(), 0);
     assert_eq!(place.list("to"), files(&[("a.jpg", "")]));
 }
@@ -599,6 +605,16 @@ fn cancelling_keeps_finished_files_and_cleans_up() {
     assert_eq!(place.journals(), 0);
 }
 
+/// Waits for the jobs of other tests, which run at the same time.
+fn rename(folder: &Path, name: &str) -> Result<PathBuf, Failure> {
+    loop {
+        match rename_folder(folder, name) {
+            Err(failure) if failure.reason == Reason::Busy => std::thread::yield_now(),
+            result => return result,
+        }
+    }
+}
+
 #[test]
 fn folders_are_created_and_renamed() {
     let place = Place::new();
@@ -613,17 +629,158 @@ fn folders_are_created_and_renamed() {
         Reason::BadName
     );
     fs::write(made.join("a.jpg"), "a").unwrap();
-    assert_eq!(
-        rename_folder(&made, "to").unwrap_err().reason,
-        Reason::NameTaken
-    );
-    let renamed = rename_folder(&made, "Bali").unwrap();
+    assert_eq!(rename(&made, "to").unwrap_err().reason, Reason::NameTaken);
+    let renamed = rename(&made, "Bali").unwrap();
     assert_eq!(place.list("Bali"), files(&[("a.jpg", "a")]));
     assert!(!made.exists() && renamed.is_dir());
     assert_eq!(
-        rename_folder(&made, "Lagi").unwrap_err().reason,
+        rename(&made, "Lagi").unwrap_err().reason,
         Reason::SourceMissing
     );
+}
+
+/// A move across volumes that stops right after the original is deleted, on a volume that then
+/// loses the new name of the copy.
+fn lost_rename() -> Place {
+    let place = Place::new();
+    place.write("from/a.jpg", "content");
+    let fake = Fake {
+        on_step: Some(Box::new(|step| {
+            if step == Step::SourceDeleted {
+                panic!("power loss");
+            }
+            Ok(())
+        })),
+        ..across()
+    };
+    let items = vec![place.item("from/a.jpg", "to/a.jpg", Conflict::KeepBoth)];
+    place.crash(&fake, &job(Action::Move, items));
+    assert_eq!(place.list("from"), files(&[]));
+    fs::rename(place.path("to/a.jpg"), place.path(&place.part())).unwrap();
+    place
+}
+
+#[test]
+fn the_last_copy_is_restored() {
+    let place = lost_rename();
+    place.write("to/a.jpg", "other file");
+    let recovery = place.recover();
+    assert_eq!(recovery.waiting, 0);
+    assert_eq!(recovery.restored, [place.path("to/a (1).jpg")]);
+    assert_eq!(
+        place.list("to"),
+        files(&[("a.jpg", "other file"), ("a (1).jpg", "content")])
+    );
+    assert_eq!(place.journals(), 0);
+}
+
+#[test]
+fn a_copy_is_kept_while_its_original_cannot_be_checked() {
+    let place = lost_rename();
+    let recovery = recover(&place.path("journal"), &[place.path("to")]).unwrap();
+    assert_eq!((recovery.waiting, recovery.restored.len()), (1, 0));
+    assert_eq!(
+        place.list("to").into_values().collect::<Vec<_>>(),
+        ["content"]
+    );
+    assert_eq!(place.recover().restored, [place.path("to/a.jpg")]);
+}
+
+#[test]
+fn a_volume_that_disappears_is_cleaned_up_later() {
+    let place = Place::new();
+    place.write("from/a.jpg", "content");
+    let (to, unplugged) = (place.path("to"), place.path("unplugged"));
+    let fake = Fake {
+        on_step: Some(Box::new(move |now| {
+            if now == Step::Synced {
+                fs::rename(&to, &unplugged)?;
+                return Err(Errno::IO.into());
+            }
+            Ok(())
+        })),
+        ..across()
+    };
+    let items = vec![place.item("from/a.jpg", "to/a.jpg", Conflict::KeepBoth)];
+    let journals = place.path("journal");
+    let job = job(Action::Move, items);
+    let outcomes = run_on(&fake, &job, &Progress::default(), &journals).unwrap();
+    assert!(matches!(outcomes[0], Outcome::Failed(_)));
+    assert_eq!(place.journals(), 1);
+    fs::rename(place.path("unplugged"), place.path("to")).unwrap();
+    assert_eq!(place.list("to").len(), 1);
+    assert_eq!(place.recover(), Recovery::default());
+    assert_eq!(place.list("to"), files(&[]));
+    assert_eq!(place.list("from"), files(&[("a.jpg", "content")]));
+}
+
+#[test]
+fn a_source_replaced_by_a_similar_file_is_not_deleted() {
+    let place = Place::new();
+    place.write("from/a.jpg", "before");
+    let source = place.path("from/a.jpg");
+    let fake = Fake {
+        on_step: Some(Box::new(move |now| {
+            if now == Step::Placed {
+                let date = fs::metadata(&source)?.modified()?;
+                let other = source.with_file_name("other");
+                fs::write(&other, "after!")?;
+                File::options()
+                    .write(true)
+                    .open(&other)?
+                    .set_modified(date)?;
+                fs::rename(other, &source)?;
+            }
+            Ok(())
+        })),
+        ..across()
+    };
+    let items = vec![place.item("from/a.jpg", "to/a.jpg", Conflict::KeepBoth)];
+    let outcomes = place.run(&fake, &job(Action::Move, items));
+    assert_eq!(reason(&outcomes[0]), Reason::SourceChanged);
+    assert_eq!(place.list("from"), files(&[("a.jpg", "after!")]));
+}
+
+#[test]
+fn folders_are_not_renamed_while_a_job_runs() {
+    let place = Place::new();
+    place.write("from/a.jpg", "a");
+    let folder = place.path("to");
+    let fake = Fake {
+        on_step: Some(Box::new(move |_| {
+            assert_eq!(
+                rename_folder(&folder, "b").unwrap_err().reason,
+                Reason::Busy
+            );
+            Ok(())
+        })),
+        ..across()
+    };
+    let items = vec![place.item("from/a.jpg", "to/a.jpg", Conflict::KeepBoth)];
+    place.run(&fake, &job(Action::Copy, items));
+}
+
+#[test]
+fn many_files_can_want_the_same_name() {
+    each_way(|fake, atomic_rename| {
+        let place = Place::new();
+        let mut items = Vec::new();
+        for number in 0..300 {
+            let source = format!("from/{number}");
+            place.write(&source, &source);
+            items.push(place.item(&source, "to/a.jpg", Conflict::KeepBoth));
+        }
+        let job = Job {
+            action: Action::Move,
+            items,
+            atomic_rename,
+        };
+        place.run(fake, &job);
+        let found = place.list("to");
+        let contents: std::collections::BTreeSet<_> = found.values().collect();
+        assert_eq!((found.len(), contents.len()), (300, 300));
+        assert!(found.contains_key("a (299).jpg"));
+    });
 }
 
 /// Needs 9 GB of free space, so it only runs in CI.

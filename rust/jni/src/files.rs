@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use jni::errors::ThrowRuntimeExAndDefault;
 use jni::objects::{JByteArray, JClass, JLongArray};
-use jni::sys::{jint, jlong};
+use jni::sys::jlong;
 use jni::{Env, EnvUnowned};
 use zg_core::ops::{self, Failure, Job, Outcome, Progress, wire};
 
@@ -105,17 +105,20 @@ pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeJobRun<'l
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
-/// Cleans up after interrupted jobs. `roots` holds the mounted volumes as UTF-8 lines.
+/// Cleans up after interrupted jobs. `roots` holds the mounted volumes as UTF-8 lines. Returns the
+/// files that became visible again as finished outcomes.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeRecover<'local>(
     mut env: EnvUnowned<'local>,
     _class: JClass<'local>,
     journal: JByteArray<'local>,
     roots: JByteArray<'local>,
-) -> jint {
+) -> JByteArray<'local> {
     env.with_env(|env| -> Result<_> {
         let roots: Vec<PathBuf> = text(env, &roots)?.lines().map(PathBuf::from).collect();
-        Ok(ops::recover(&path(env, &journal)?, &roots)? as jint)
+        let recovery = ops::recover(&path(env, &journal)?, &roots)?;
+        let restored: Vec<_> = recovery.restored.into_iter().map(Outcome::Done).collect();
+        Ok(env.byte_array_from_slice(&wire::write_outcomes(&restored))?)
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }

@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{self, Read, Write};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
@@ -8,7 +9,7 @@ use rustix::fs::{Advice, fadvise};
 use rustix::io::Errno;
 
 use super::disk::{Real, Step, System, identity, largest_file, look, rename_to_free, sync_folder};
-use super::journal::{self, Journal};
+use super::journal::{self, Journal, Original};
 use super::name::{folded, numbered};
 use super::{Action, Conflict, Failure, Item, Job, Outcome, Progress, Reason};
 use crate::checksum::Checksum;
@@ -85,9 +86,16 @@ pub(super) fn run_on(
         system,
         job,
         progress,
-        journal: Journal::create(journals, folders.iter().copied(), plan.free_names)?,
+        journal: Journal::create(
+            journals,
+            folders.iter().copied(),
+            plan.free_names,
+            plan.originals,
+        )?,
         protected_files: plan.source_files,
         protected_names: plan.source_names,
+        volumes: plan.volumes,
+        next_numbers: HashMap::new(),
         buffer: vec![0; BLOCK],
         is_clean: true,
     };
@@ -116,6 +124,10 @@ struct Plan {
     free_names: HashSet<PathBuf>,
     source_files: HashSet<(u64, u64)>,
     source_names: HashSet<String>,
+    /// Files that will be deleted after a copy, by item.
+    originals: HashMap<usize, Original>,
+    /// Device of each target folder.
+    volumes: HashMap<PathBuf, u64>,
 }
 
 impl Plan {
@@ -125,9 +137,11 @@ impl Plan {
             free_names: HashSet::new(),
             source_files: HashSet::new(),
             source_names: HashSet::new(),
+            originals: HashMap::new(),
+            volumes: HashMap::new(),
         };
         let mut folders = HashMap::new();
-        for item in &job.items {
+        for (index, item) in job.items.iter().enumerate() {
             plan.source_names.insert(folded(&item.source));
             let source = fs::symlink_metadata(&item.source).ok();
             if let Some(source) = &source {
@@ -146,11 +160,20 @@ impl Plan {
                 (Some(source), Some(folder)) => match job.action {
                     Action::Copy => source.len(),
                     Action::Move if system.is_same_volume(&source, folder) => 0,
-                    Action::Move => source.len().saturating_mul(2),
+                    Action::Move => {
+                        let original = Original::new(&item.source, &item.target, &source);
+                        plan.originals.insert(index, original);
+                        source.len().saturating_mul(2)
+                    }
                 },
                 _ => 0,
             };
             plan.work.push(work);
+        }
+        for (folder, found) in folders {
+            if let Some(found) = found {
+                plan.volumes.insert(folder.to_owned(), found.dev());
+            }
         }
         plan
     }
@@ -165,6 +188,9 @@ struct Run<'a> {
     /// files that were there before. Names are kept too, because cards may reuse file numbers.
     protected_files: HashSet<(u64, u64)>,
     protected_names: HashSet<String>,
+    volumes: HashMap<PathBuf, u64>,
+    /// First number worth trying for a wanted name.
+    next_numbers: HashMap<PathBuf, u32>,
     buffer: Vec<u8>,
     /// Whether everything temporary could be deleted again.
     is_clean: bool,
@@ -216,17 +242,28 @@ impl Run<'_> {
         if source.len() > largest_file(folder) {
             return Err(Failure::new(Reason::TooLarge, "FAT file size limit"));
         }
-        let from = File::open(&item.source).map_err(Failure::source)?;
+        // Staying open, the file keeps its identity until it is deleted.
+        let mut from = File::open(&item.source).map_err(Failure::source)?;
+        let source = &from.metadata().map_err(Failure::source)?;
+        unchanged(&item.source, source)?;
+        if self.job.action == Action::Move {
+            let original = Original::new(&item.source, &item.target, source);
+            self.journal
+                .keep(index, original)
+                .map_err(Failure::target)?;
+        }
         let part = self.journal.part(folder, index);
         let to = OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&part)
             .map_err(Failure::target)?;
-        let placed = self.fill(from, to, &part, item, source).and_then(|()| {
-            self.place(&part, item, source.len() == 0)
-                .map_err(Failure::target)
-        });
+        let placed = self
+            .fill(&mut from, to, &part, item, source)
+            .and_then(|()| {
+                self.place(&part, item, source.len() == 0)
+                    .map_err(Failure::target)
+            });
         let path = match placed {
             Ok(Some(path)) => path,
             result => {
@@ -246,7 +283,7 @@ impl Run<'_> {
     /// Writes the content and date of the source to `part`. For a move it is also read back.
     fn fill(
         &mut self,
-        mut from: File,
+        from: &mut File,
         mut to: File,
         part: &Path,
         item: &Item,
@@ -259,7 +296,7 @@ impl Run<'_> {
         let mut copied = 0;
         loop {
             self.stop_if_cancelled()?;
-            let len = read_block(&mut from, &mut self.buffer).map_err(Failure::source)?;
+            let len = read_block(from, &mut self.buffer).map_err(Failure::source)?;
             if len == 0 {
                 break;
             }
@@ -344,17 +381,24 @@ impl Run<'_> {
             if is_empty {
                 self.journal.release(&item.target)?;
             }
+            // The old file must not be lost before the new content is on the storage.
+            File::open(from)?.sync_all()?;
             fs::rename(from, &item.target)?;
             self.protect(&item.target);
             return Ok(Some(item.target.clone()));
         }
-        for number in 0..MAX_NUMBER {
+        let first = match item.conflict {
+            Conflict::Skip => 0,
+            _ => self.next_numbers.get(&item.target).copied().unwrap_or(0),
+        };
+        for number in first..MAX_NUMBER {
             let to = match number {
                 0 => item.target.clone(),
                 number => numbered(&item.target, number),
             };
             if self.move_to_free(from, &to, is_empty)? {
                 self.protect(&to);
+                self.next_numbers.insert(item.target.clone(), number + 1);
                 return Ok(Some(to));
             }
             if item.conflict == Conflict::Skip {
@@ -418,15 +462,25 @@ impl Run<'_> {
 
     fn remove_part(&mut self, part: &Path) {
         if let Err(error) = fs::remove_file(part) {
-            self.is_clean &= error.kind() == io::ErrorKind::NotFound;
+            self.is_clean &= error.kind() == io::ErrorKind::NotFound && self.is_mounted(part);
         }
     }
 
     fn remove_holder(&mut self, path: &Path) {
         self.is_clean &= match look(path) {
             Ok(Some(found)) if found.is_file() && found.len() == 0 => fs::remove_file(path).is_ok(),
-            result => result.is_ok(),
+            Ok(Some(_)) => true,
+            Ok(None) => self.is_mounted(path),
+            Err(_) => false,
         };
+    }
+
+    /// Otherwise a missing file may still be there once the volume is back.
+    fn is_mounted(&self, path: &Path) -> bool {
+        path.parent().is_some_and(|folder| {
+            let device = fs::metadata(folder).ok().map(|found| found.dev());
+            device.is_some() && device == self.volumes.get(folder).copied()
+        })
     }
 
     fn stop_if_cancelled(&self) -> Result<(), Failure> {
@@ -448,7 +502,12 @@ fn folder_of(target: &Path) -> Result<&Path, Failure> {
 /// Fails if the file was edited, replaced, or removed since `before`.
 fn unchanged(path: &Path, before: &Metadata) -> Result<(), Failure> {
     let now = fs::symlink_metadata(path).map_err(Failure::source)?;
-    if now.is_file() && now.len() == before.len() && now.modified().ok() == before.modified().ok() {
+    let state = |file: &Metadata| {
+        let modified = (file.mtime(), file.mtime_nsec());
+        let changed = (file.ctime(), file.ctime_nsec());
+        (identity(file), file.len(), modified, changed)
+    };
+    if now.is_file() && state(&now) == state(before) {
         Ok(())
     } else {
         Err(Failure::new(Reason::SourceChanged, "source: changed"))

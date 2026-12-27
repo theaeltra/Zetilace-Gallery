@@ -20,6 +20,8 @@ pub enum Reason {
     SameFile = 11,
     StorageGone = 12,
     Damaged = 13,
+    /// Another job is running.
+    Busy = 14,
 }
 
 #[derive(Debug, thiserror::Error)]

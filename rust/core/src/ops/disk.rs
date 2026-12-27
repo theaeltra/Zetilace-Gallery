@@ -73,22 +73,17 @@ pub(super) fn rename_to_free(from: &Path, to: &Path) -> io::Result<Option<bool>>
     }
 }
 
-/// Makes renames in this folder permanent. Not every file system can do that for folders.
+/// Makes renames in this folder permanent.
 pub(super) fn sync_folder(folder: &Path) -> io::Result<()> {
     match File::open(folder).and_then(|folder| folder.sync_all()) {
         Err(error)
             if matches!(
                 Errno::from_io_error(&error),
-                Some(
-                    Errno::INVAL
-                        | Errno::BADF
-                        | Errno::ACCESS
-                        | Errno::PERM
-                        | Errno::NOSYS
-                        | Errno::OPNOTSUPP
-                )
+                Some(Errno::INVAL | Errno::BADF | Errno::NOSYS | Errno::OPNOTSUPP)
             ) =>
         {
+            // This file system cannot do that for a single folder.
+            rustix::fs::sync();
             Ok(())
         }
         result => result,

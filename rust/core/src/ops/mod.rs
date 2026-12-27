@@ -21,7 +21,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 pub use disk::free_space;
 pub use failure::{Failure, Reason};
 pub use folder::{create_folder, rename_folder};
-pub use journal::recover;
+pub use journal::{Recovery, recover};
 pub use name::check_name;
 pub use transfer::{Check, check, run};
 
