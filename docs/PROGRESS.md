@@ -4,8 +4,8 @@ Catatan serah terima antar sesi agent. Jaga tetap pendek: tulis keadaan sekarang
 
 ## Sekarang
 
-- **Fase aktif:** 0, semua kode sudah ditulis
-- **Langkah berikutnya:** buat CI hijau, periksa screenshot, centang Fase 0, lalu Fase 1
+- **Fase aktif:** 1, semua kode sudah ditulis
+- **Langkah berikutnya:** buat CI hijau, jalankan `matrix.yml` untuk API lain, centang Fase 1, lalu Fase 2
 - **CI terakhir:** lihat `gh run list --limit 3`
 - **Penghalang:** tidak ada
 
@@ -20,12 +20,18 @@ Catatan serah terima antar sesi agent. Jaga tetap pendek: tulis keadaan sekarang
 | 2026-12-27 | Root opsional dan mati secara bawaan | Pilihan pemilik |
 | 2026-12-27 | JNI manual dengan crate `jni`, bukan UniFFI | UniFFI menambah JNA. Panggilan kita sedikit dan berkelompok |
 | 2026-12-27 | Kunci tanda tangan ada di `~/.zetilace-keys` di HP pemilik dan di GitHub Secrets | Jangan dibuat ulang. CI mencocokkan sidik jari dengan `scripts/ci/release-cert.sha256` |
+| 2026-12-27 | `ACCESS_MEDIA_LOCATION` pada akses penuh diminta saat copy pertama (Fase 4) | Tidak perlu untuk melihat, dan dialognya tidak menghalangi awal pemakaian |
 
 ## Hasil ukur
 
 Tulis perangkat, commit, jumlah item, dan angkanya.
 
-_Belum ada._
+**Indeks Rust**, HP pemilik (arm64, Android 16), build release, `cargo run --release --example bench`, terbaik dari 10. Target SPEC: muat ≤ 50 ms, urut ≤ 30 ms.
+
+| Item | Muat | Urut tanggal + baris | Nama | Ukuran |
+| --- | --- | --- | --- | --- |
+| 50.000 | 4,1 ms | 4,8 ms | 13,1 ms | 2,5 ms |
+| 100.000 | 12,3 ms | 12,6 ms | 27,9 ms | 5,5 ms |
 
 ## Menunggu uji manual
 

@@ -78,7 +78,7 @@ Injeksi dependency dibuat manual lewat satu `AppContainer`. Tidak memakai Hilt, 
 Item disimpan sebagai kolom terpisah (struct-of-arrays) agar pengurutan dan filter hemat cache:
 
 - `id: i64`, `date_taken_ms: i64`, `date_modified_s: i64`, `size: u64`, `duration_ms: u32`, `width/height: u32`
-- `kind: u8` (foto, video, animasi), `volume: u16`, `folder: u32`, `flags: u16`
+- `kind: u8` (foto, video, animasi), `folder: u32`, `flags: u16`. Volume diketahui dari folder
 - nama file di satu buffer string dengan offset
 
 **Snapshot tidak berubah (immutable).** Setiap perubahan menghasilkan `Arc<Snapshot>` baru dengan nomor generasi. UI memegang satu snapshot sampai menerima yang baru, jadi indeks baris tidak pernah menunjuk data yang salah.
@@ -112,7 +112,8 @@ Alasan tidak memakai `LazyVerticalGrid` dengan span: melompat jauh pada puluhan 
 ## Sinkronisasi MediaStore
 
 - API 30+: bandingkan `MediaStore.getVersion` dan `getGeneration` per volume. Jika hanya generasi yang berubah, ambil baris dengan `GENERATION_MODIFIED` lebih besar. Item terhapus ditemukan dengan membandingkan daftar `_ID`.
-- API 26–29: ambil `_ID`, `DATE_MODIFIED`, `SIZE`, lalu ambil detail hanya untuk yang berbeda.
+- API 26–29: pemindaian pertama tiap proses selalu penuh. Berikutnya ambil `_ID`, `DATE_MODIFIED`, `SIZE`, dan `DATA`, lalu ambil detail hanya untuk yang berbeda. Ganti nama terlihat dari hash path.
+- Volume yang gagal dibaca mempertahankan item lamanya. Volume yang dilepas hilang dari indeks.
 - `ContentObserver` dengan jeda gabung ±500 ms.
 - Volume tanpa MediaStore dipindai Rust.
 
