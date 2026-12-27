@@ -12,3 +12,4 @@ crate-type = ["cdylib"]
 [dependencies]
 jni = "0.22.5"
 zg-core = { path = "../core" }
+thiserror = "2.0.24"

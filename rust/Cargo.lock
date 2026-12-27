@@ -182,11 +182,15 @@ checksum = "9b39de7c7fe78858b0144c50c3fc000bab3be17d5e9b85b1053871693c7f7415"
 [[package]]
 name = "zg-core"
 version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
 
 [[package]]
 name = "zg-jni"
 version = "0.1.0"
 dependencies = [
  "jni",
+ "thiserror",
  "zg-core",
 ]
