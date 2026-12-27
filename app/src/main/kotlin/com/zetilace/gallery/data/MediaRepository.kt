@@ -1,0 +1,120 @@
+package com.zetilace.gallery.data
+
+import android.content.Context
+import android.database.ContentObserver
+import android.net.Uri
+import android.provider.MediaStore
+import android.util.Log
+import com.zetilace.gallery.core.MediaLibrary
+import com.zetilace.gallery.core.NativeCore
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+enum class SyncStatus { Running, Done, Failed }
+
+sealed interface LibraryState {
+    data object Loading : LibraryState
+
+    /** The APK has no native library for this device. */
+    data object Unsupported : LibraryState
+
+    /** [generation] changes whenever the media does. */
+    data class Ready(val generation: Long, val count: Int, val sync: SyncStatus) : LibraryState
+}
+
+/** Owns the media index and keeps it up to date while the app is visible. */
+class MediaRepository(private val context: Context, private val scope: CoroutineScope) {
+    private val _access = MutableStateFlow(MediaAccess.None)
+    val access: StateFlow<MediaAccess> = _access.asStateFlow()
+
+    private val _state = MutableStateFlow<LibraryState>(LibraryState.Loading)
+    val state: StateFlow<LibraryState> = _state.asStateFlow()
+
+    private val requests = Channel<Unit>(Channel.CONFLATED)
+    private var started = false
+
+    private val observer = object : ContentObserver(null) {
+        override fun onChange(selfChange: Boolean) {
+            requests.trySend(Unit)
+        }
+    }
+
+    /** Call on the main thread, as with all functions here. */
+    fun onStart() {
+        context.contentResolver.registerContentObserver(
+            Uri.parse("content://${MediaStore.AUTHORITY}"),
+            true,
+            observer,
+        )
+        if (!started) {
+            started = true
+            scope.launch(Dispatchers.IO) { keepInSync() }
+        }
+    }
+
+    fun onStop() {
+        context.contentResolver.unregisterContentObserver(observer)
+    }
+
+    /** Checks permissions again. They can change whenever the app is not in front. */
+    fun refresh() {
+        _access.value = currentMediaAccess(context)
+        requests.trySend(Unit)
+    }
+
+    private suspend fun keepInSync() {
+        try {
+            NativeCore.load()
+        } catch (e: UnsatisfiedLinkError) {
+            Log.e(TAG, "No native library", e)
+            _state.value = LibraryState.Unsupported
+            return
+        }
+        val library = MediaLibrary(File(context.filesDir, "index.zgi"))
+        val sync = MediaStoreSync(context, library)
+        var status = SyncStatus.Running
+        fun publish() {
+            _state.value = LibraryState.Ready(library.generation, library.count, status)
+        }
+        publish()
+
+        for (request in requests) {
+            val access = _access.value
+            if (access == MediaAccess.None) continue
+            if (status == SyncStatus.Done) {
+                // Changes tend to come in bursts.
+                delay(SETTLE_MS)
+                requests.tryReceive()
+            }
+            try {
+                if (library.count == 0) {
+                    sync.addNewest()
+                    if (library.count > 0) publish()
+                }
+                status = if (sync.run(access)) SyncStatus.Done else SyncStatus.Failed
+            } catch (e: RuntimeException) {
+                Log.e(TAG, "Sync failed", e)
+                status = SyncStatus.Failed
+            }
+            publish()
+            try {
+                library.save()
+            } catch (e: RuntimeException) {
+                // Only a cache. The next start is slower without it.
+                Log.w(TAG, "Could not save the index", e)
+            }
+        }
+    }
+
+    private companion object {
+        const val TAG = "MediaRepository"
+        const val SETTLE_MS = 500L
+    }
+}

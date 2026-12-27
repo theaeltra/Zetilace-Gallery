@@ -1,19 +1,47 @@
 package com.zetilace.gallery.core
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import java.nio.ByteBuffer
 
-object NativeCore {
-    /** Loads the native library off the main thread and returns the core version. */
-    suspend fun load(): Result<String> = withContext(Dispatchers.IO) {
-        try {
-            System.loadLibrary("zetilace")
-            Result.success(nativeVersion())
-        } catch (e: UnsatisfiedLinkError) {
-            Result.failure(e)
-        }
+/** Raw functions of `libzetilace.so`. Use [MediaLibrary], [LibrarySync] and [LibraryView] instead. */
+internal object NativeCore {
+    /** Loads the native library. Throws [UnsatisfiedLinkError] if the APK has none for this device. */
+    fun load() {
+        System.loadLibrary("zetilace")
     }
 
-    @JvmStatic
-    private external fun nativeVersion(): String
+    @JvmStatic external fun nativeVersion(): String
+
+    @JvmStatic external fun nativeLibraryOpen(path: ByteArray): Long
+    @JvmStatic external fun nativeLibraryState(library: Long): LongArray
+    @JvmStatic external fun nativeVolumeGeneration(library: Long, name: ByteArray, version: ByteArray): Long
+    @JvmStatic external fun nativeStaleIds(library: Long, volume: ByteArray, stamps: LongArray): LongArray
+    @JvmStatic external fun nativeLibrarySave(library: Long)
+
+    @JvmStatic external fun nativeSyncBegin(): Long
+    @JvmStatic external fun nativeSyncVolume(sync: Long, name: ByteArray, root: ByteArray): Int
+    @JvmStatic external fun nativeSyncAdd(sync: Long, volume: Int, records: ByteBuffer, length: Int): Int
+    @JvmStatic external fun nativeSyncFinish(
+        sync: Long,
+        volume: Int,
+        retained: LongArray?,
+        since: Long,
+        version: ByteArray,
+        generation: Long,
+    )
+    @JvmStatic external fun nativeSyncCommit(library: Long, sync: Long, dropMissing: Boolean): Long
+    @JvmStatic external fun nativeSyncClose(sync: Long)
+
+    @JvmStatic external fun nativeViewOpen(
+        library: Long,
+        sortBy: Int,
+        descending: Boolean,
+        filter: Int,
+        zone: LongArray,
+    ): Long
+    @JvmStatic external fun nativeViewSize(view: Long): Int
+    @JvmStatic external fun nativeViewItems(view: Long, items: ByteBuffer)
+    @JvmStatic external fun nativeViewRows(view: Long, columns: Int): LongArray
+    @JvmStatic external fun nativeViewSections(view: Long): LongArray
+    @JvmStatic external fun nativeViewPath(view: Long, index: Int): ByteArray
+    @JvmStatic external fun nativeViewClose(view: Long)
 }

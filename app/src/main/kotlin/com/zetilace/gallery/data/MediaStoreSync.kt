@@ -1,0 +1,235 @@
+package com.zetilace.gallery.data
+
+import android.content.ContentResolver
+import android.content.Context
+import android.database.Cursor
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.MediaStore
+import android.provider.MediaStore.Files.FileColumns
+import android.util.Log
+import androidx.annotation.RequiresApi
+import com.zetilace.gallery.core.LibrarySync
+import com.zetilace.gallery.core.MediaBatch
+import com.zetilace.gallery.core.MediaKind
+import com.zetilace.gallery.core.MediaLibrary
+import com.zetilace.gallery.core.MediaRecord
+
+/** Brings the library in line with MediaStore. Blocking and not thread-safe. */
+internal class MediaStoreSync(private val context: Context, private val library: MediaLibrary) {
+    /** Before Android 11 there are no generations, so each process starts with a full scan. */
+    private val scanned = mutableSetOf<MediaVolume>()
+
+    /** Adds the newest items to an empty library so that there is something to show early. */
+    fun addNewest() {
+        library.sync().use { sync ->
+            for (volume in mediaVolumes(context)) {
+                val index = sync.volume(volume.name, volume.root)
+                keepOnFailure(volume) {
+                    query(volume, DETAILS, limit = NEWEST) { addAll(it, sync, index, volume) }
+                }
+            }
+            sync.commit(dropMissing = false)
+        }
+    }
+
+    /** Returns false if some volumes could not be read. Their items stay as they were. */
+    fun run(access: MediaAccess): Boolean {
+        var complete = true
+        val volumes = mediaVolumes(context)
+        // Storage is not ready yet, for example right after a restart.
+        if (volumes.isEmpty()) return false
+        library.sync().use { sync ->
+            for (volume in volumes) {
+                val index = sync.volume(volume.name, volume.root)
+                complete = complete and keepOnFailure(volume) {
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        scanByGeneration(sync, index, volume, access)
+                    } else {
+                        scanByStamp(sync, index, volume)
+                    }
+                }
+            }
+            // Permission may have been withdrawn during the scan, which looks like deleted media.
+            if (currentMediaAccess(context) != access) return false
+            sync.commit(dropMissing = true)
+        }
+        return complete
+    }
+
+    @RequiresApi(30)
+    private fun scanByGeneration(sync: LibrarySync, index: Int, volume: MediaVolume, access: MediaAccess) {
+        // Read before the query, so that changes made meanwhile are found by the next sync.
+        val generation = MediaStore.getGeneration(context, volume.name)
+        val store = checkNotNull(MediaStore.getVersion(context, volume.name)) { "Volume is gone" }
+        // The user can pick other items without MediaStore changing, so never skip that scan.
+        val version = if (access == MediaAccess.Partial) "" else "$store|$access"
+        val known = library.volumeGeneration(volume.name, version)
+        when {
+            known == generation -> return
+            known in 0..<generation -> {
+                query(volume, DETAILS, "${FileColumns.GENERATION_MODIFIED} > $known") {
+                    addAll(it, sync, index, volume)
+                }
+                sync.finishChanges(index, ids(volume), known, version, generation)
+            }
+            else -> {
+                query(volume, DETAILS) { addAll(it, sync, index, volume) }
+                sync.finishAll(index, version, generation)
+            }
+        }
+    }
+
+    private fun scanByStamp(sync: LibrarySync, index: Int, volume: MediaVolume) {
+        val isKnown = library.volumeGeneration(volume.name, "") >= 0
+        if (volume !in scanned || !isKnown) {
+            query(volume, DETAILS) { addAll(it, sync, index, volume) }
+            sync.finishAll(index, "", 0)
+            scanned += volume
+            return
+        }
+        val stamps = query(volume, STAMPS, read = ::readStamps)
+        for (ids in library.staleIds(volume.name, stamps).asList().chunked(IDS_PER_QUERY)) {
+            query(volume, DETAILS, "${FileColumns._ID} IN (${ids.joinToString(",")})") {
+                addAll(it, sync, index, volume)
+            }
+        }
+        val ids = LongArray(stamps.size / STAMP_LEN) { stamps[it * STAMP_LEN] }
+        sync.finishChanges(index, ids, since = 0, version = "", generation = 0)
+    }
+
+    private fun ids(volume: MediaVolume): LongArray =
+        query(volume, arrayOf(FileColumns._ID)) { cursor ->
+            val ids = LongArray(cursor.count)
+            var at = 0
+            while (at < ids.size && cursor.moveToNext()) ids[at++] = cursor.getLong(0)
+            ids.copyOf(at)
+        }
+
+    private fun readStamps(cursor: Cursor): LongArray {
+        val stamps = LongArray(cursor.count * STAMP_LEN)
+        var at = 0
+        while (at < stamps.size && cursor.moveToNext()) {
+            for (column in 0..2) stamps[at++] = cursor.getLong(column)
+            stamps[at++] = cursor.getString(3).orEmpty().hashCode().toLong()
+        }
+        return stamps.copyOf(at)
+    }
+
+    private fun addAll(cursor: Cursor, sync: LibrarySync, index: Int, volume: MediaVolume) {
+        val prefix = volume.root + "/"
+        val record = MediaRecord()
+        while (cursor.moveToNext()) {
+            val path = cursor.getString(DATA) ?: continue
+            if (!path.startsWith(prefix)) continue
+            record.id = cursor.getLong(ID)
+            record.path = path.substring(prefix.length)
+            record.kind = when {
+                cursor.getInt(TYPE) == FileColumns.MEDIA_TYPE_VIDEO -> MediaKind.Video
+                cursor.getString(MIME) == "image/gif" -> MediaKind.Animation
+                else -> MediaKind.Photo
+            }
+            record.takenMs = if (cursor.isNull(TAKEN)) MediaBatch.NO_DATE else cursor.getLong(TAKEN)
+            record.modifiedS = cursor.getLong(MODIFIED)
+            record.size = cursor.getLong(SIZE).coerceAtLeast(0)
+            record.durationMs = cursor.getLong(DURATION).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+            record.width = cursor.getInt(WIDTH).coerceAtLeast(0)
+            record.height = cursor.getInt(HEIGHT).coerceAtLeast(0)
+            record.quarterTurns = (cursor.getInt(ORIENTATION) / 90).mod(4)
+            sync.add(index, record)
+        }
+    }
+
+    private fun <T> query(
+        volume: MediaVolume,
+        columns: Array<String>,
+        where: String? = null,
+        limit: Int? = null,
+        read: (Cursor) -> T,
+    ): T {
+        val conditions = mutableListOf(IS_MEDIA)
+        var args: Array<String>? = null
+        if (Build.VERSION.SDK_INT >= 29) conditions += "${FileColumns.IS_PENDING} = 0"
+        if (Build.VERSION.SDK_INT >= 30) conditions += "${FileColumns.IS_TRASHED} = 0"
+        if (Build.VERSION.SDK_INT < 29) {
+            // There is only one MediaStore volume for all storage.
+            conditions += "${FileColumns.DATA} LIKE ?"
+            args = arrayOf("${volume.root}/%")
+        }
+        if (where != null) conditions += where
+        val selection = conditions.joinToString(" AND ")
+        val uri = MediaStore.Files.getContentUri(if (Build.VERSION.SDK_INT >= 29) volume.name else "external")
+        val cursor = if (Build.VERSION.SDK_INT >= 30) {
+            queryWithLimit(uri, columns, selection, limit)
+        } else {
+            val order = limit?.let { "$NEWEST_FIRST LIMIT $it" }
+            context.contentResolver.query(uri, columns, selection, args, order)
+        }
+        return checkNotNull(cursor) { "MediaStore did not answer" }.use(read)
+    }
+
+    @RequiresApi(30)
+    private fun queryWithLimit(uri: Uri, columns: Array<String>, selection: String, limit: Int?): Cursor? {
+        val options = Bundle()
+        options.putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
+        if (limit != null) {
+            options.putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, NEWEST_FIRST)
+            options.putInt(ContentResolver.QUERY_ARG_LIMIT, limit)
+        }
+        return context.contentResolver.query(uri, columns, options, null)
+    }
+
+    /** A volume can be removed at any time. Its items stay until a scan succeeds. */
+    private inline fun keepOnFailure(volume: MediaVolume, scan: () -> Unit): Boolean {
+        try {
+            scan()
+            return true
+        } catch (e: RuntimeException) {
+            Log.w("MediaStoreSync", "Could not scan ${volume.name}", e)
+            return false
+        }
+    }
+
+    private companion object {
+        const val NEWEST = 500
+        const val IDS_PER_QUERY = 500
+        const val NEWEST_FIRST = "${FileColumns.DATE_MODIFIED} DESC"
+        const val IS_MEDIA = "(${FileColumns.MEDIA_TYPE} = ${FileColumns.MEDIA_TYPE_IMAGE}" +
+            " OR ${FileColumns.MEDIA_TYPE} = ${FileColumns.MEDIA_TYPE_VIDEO})"
+
+        const val STAMP_LEN = 4
+        val STAMPS = arrayOf(
+            FileColumns._ID,
+            FileColumns.DATE_MODIFIED,
+            FileColumns.SIZE,
+            FileColumns.DATA,
+        )
+
+        @Suppress("DEPRECATION")
+        val DETAILS = arrayOf(
+            FileColumns._ID,
+            FileColumns.DATA,
+            FileColumns.MEDIA_TYPE,
+            FileColumns.MIME_TYPE,
+            FileColumns.DATE_TAKEN,
+            FileColumns.DATE_MODIFIED,
+            FileColumns.SIZE,
+            FileColumns.DURATION,
+            FileColumns.WIDTH,
+            FileColumns.HEIGHT,
+            FileColumns.ORIENTATION,
+        )
+        const val ID = 0
+        const val DATA = 1
+        const val TYPE = 2
+        const val MIME = 3
+        const val TAKEN = 4
+        const val MODIFIED = 5
+        const val SIZE = 6
+        const val DURATION = 7
+        const val WIDTH = 8
+        const val HEIGHT = 9
+        const val ORIENTATION = 10
+    }
+}

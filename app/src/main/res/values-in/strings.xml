@@ -1,7 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Zetilace Gallery</string>
-    <string name="core_loading">Menyiapkan galeri…</string>
-    <string name="core_ready">Inti %1$s siap</string>
-    <string name="core_failed">APK ini tidak cocok dengan HP kamu. Pasang APK universal sebagai gantinya.</string>
+
+    <string name="access_explanation">Izinkan akses file supaya kamu bisa melihat, menyalin, dan memindahkan foto serta video. Tidak ada yang keluar dari perangkat ini.</string>
+    <string name="access_blocked">Android tidak lagi menampilkan permintaan izin. Nyalakan aksesnya di pengaturan aplikasi, bagian Izin.</string>
+    <string name="access_allow">Izinkan akses file</string>
+    <string name="access_view_only">Lihat saja</string>
+    <string name="access_open_settings">Buka pengaturan</string>
+    <string name="access_read_only_notice">Kamu bisa melihat media. Izinkan akses file untuk menyalin, memindahkan, atau menghapusnya.</string>
+    <string name="access_partial_notice">Hanya foto yang kamu pilih yang ditampilkan.</string>
+    <string name="access_pick_more">Pilih foto</string>
+
+    <string name="library_title">Pustaka</string>
+    <string name="library_loading">Menyiapkan galeri…</string>
+    <string name="library_empty">Belum ada foto atau video. Yang baru akan muncul di sini dengan sendirinya.</string>
+    <string name="library_failed">Media di perangkat ini tidak bisa dibaca.</string>
+    <string name="library_unsupported">APK ini tidak cocok dengan HP kamu. Pasang APK universal sebagai gantinya.</string>
+    <string name="retry">Coba lagi</string>
+    <plurals name="media_count">
+        <item quantity="other">%1$d item</item>
+    </plurals>
 </resources>

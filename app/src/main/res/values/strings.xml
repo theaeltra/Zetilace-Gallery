@@ -1,7 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Zetilace Gallery</string>
-    <string name="core_loading">Preparing the gallery…</string>
-    <string name="core_ready">Core %1$s ready</string>
-    <string name="core_failed">This APK does not match your device. Install the universal APK instead.</string>
+
+    <string name="access_explanation">Allow file access so you can see, copy and move your photos and videos. Nothing leaves this device.</string>
+    <string name="access_blocked">Android no longer shows the permission dialog. Turn on access in the app settings, under Permissions.</string>
+    <string name="access_allow">Allow file access</string>
+    <string name="access_view_only">Only let me view</string>
+    <string name="access_open_settings">Open settings</string>
+    <string name="access_read_only_notice">You can view your media. Allow file access to copy, move or delete it.</string>
+    <string name="access_partial_notice">Only the photos you picked are shown.</string>
+    <string name="access_pick_more">Choose photos</string>
+
+    <string name="library_title">Library</string>
+    <string name="library_loading">Preparing the gallery…</string>
+    <string name="library_empty">No photos or videos yet. New ones appear here by themselves.</string>
+    <string name="library_failed">The media on this device could not be read.</string>
+    <string name="library_unsupported">This APK does not match your device. Install the universal APK instead.</string>
+    <string name="retry">Try again</string>
+    <plurals name="media_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
 </resources>

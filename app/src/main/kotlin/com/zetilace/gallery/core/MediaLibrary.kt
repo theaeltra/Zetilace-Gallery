@@ -1,0 +1,74 @@
+package com.zetilace.gallery.core
+
+import java.io.File
+
+/** The media index. It lives as long as the process. Blocking, so keep it off the main thread. */
+internal class MediaLibrary(cache: File) {
+    private val handle = NativeCore.nativeLibraryOpen(cache.path.encodeToByteArray())
+
+    /** Increases whenever the media changes. */
+    val generation: Long get() = NativeCore.nativeLibraryState(handle)[0]
+    val count: Int get() = NativeCore.nativeLibraryState(handle)[1].toInt()
+
+    /** Generation of the last complete scan, or -1 if there is none for this version. */
+    fun volumeGeneration(name: String, version: String): Long =
+        NativeCore.nativeVolumeGeneration(handle, name.encodeToByteArray(), version.encodeToByteArray())
+
+    /** [stamps] holds id, modified seconds, size and path hash code of each item on the volume. */
+    fun staleIds(volume: String, stamps: LongArray): LongArray =
+        NativeCore.nativeStaleIds(handle, volume.encodeToByteArray(), stamps)
+
+    fun sync(): LibrarySync = LibrarySync(handle)
+
+    fun view(query: LibraryQuery): LibraryView = LibraryView.open(handle, query)
+
+    fun save() = NativeCore.nativeLibrarySave(handle)
+}
+
+/** Collects changes and applies them at once. Volumes that are not finished keep their items. */
+internal class LibrarySync(private val library: Long) : AutoCloseable {
+    private val handle = NativeCore.nativeSyncBegin()
+    private val batch = MediaBatch()
+    private var batchVolume = -1
+
+    fun volume(name: String, root: String): Int =
+        NativeCore.nativeSyncVolume(handle, name.encodeToByteArray(), root.encodeToByteArray())
+
+    fun add(volume: Int, record: MediaRecord) {
+        if (volume != batchVolume) {
+            flush()
+            batchVolume = volume
+        }
+        if (!batch.put(record)) {
+            flush()
+            check(batch.put(record)) { "Path is too long" }
+        }
+    }
+
+    /** Everything on the volume was added. Known items that were not are removed. */
+    fun finishAll(volume: Int, version: String, generation: Long) {
+        flush()
+        NativeCore.nativeSyncFinish(handle, volume, null, 0, version.encodeToByteArray(), generation)
+    }
+
+    /** Changes after generation [since] were added. Known items outside [retained] are removed. */
+    fun finishChanges(volume: Int, retained: LongArray, since: Long, version: String, generation: Long) {
+        flush()
+        NativeCore.nativeSyncFinish(handle, volume, retained, since, version.encodeToByteArray(), generation)
+    }
+
+    /** With [dropMissing], volumes that were not mentioned are removed. */
+    fun commit(dropMissing: Boolean) {
+        flush()
+        NativeCore.nativeSyncCommit(library, handle, dropMissing)
+    }
+
+    override fun close() = NativeCore.nativeSyncClose(handle)
+
+    private fun flush() {
+        if (batch.length > 0) {
+            NativeCore.nativeSyncAdd(handle, batchVolume, batch.buffer, batch.length)
+            batch.clear()
+        }
+    }
+}
