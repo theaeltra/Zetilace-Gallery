@@ -20,7 +20,7 @@ Bagian ini menyentuh foto milik orang. Kesalahan di sini tidak bisa diurungkan.
 
 - Beri `maxSdkVersion="29"` pada `WRITE_EXTERNAL_STORAGE` dan `maxSdkVersion="32"` pada `READ_EXTERNAL_STORAGE`.
 - `MANAGE_EXTERNAL_STORAGE` diminta lewat `Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION`. Jika tidak ada di perangkat, pakai `ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION`. Periksa dengan `Environment.isExternalStorageManager()` di setiap `onResume`, karena pengguna bisa mencabutnya.
-- Minta juga `ACCESS_MEDIA_LOCATION` (API 29+). Tanpa izin ini sistem dapat menghapus lokasi GPS dari data yang dibaca, sehingga salinan kehilangan lokasinya. Buktikan dengan test checksum pada JPEG ber-GPS.
+- Minta juga `ACCESS_MEDIA_LOCATION` (API 29+). Tanpa izin ini sistem dapat menghapus lokasi GPS dari data yang dibaca, sehingga salinan kehilangan lokasinya. Pengecualian: aplikasi dengan `MANAGE_EXTERNAL_STORAGE` (API 30+) selalu membaca data asli, jadi izin ini hanya berpengaruh pada mode lihat saja. `scripts/ci/files.sh` membuktikannya dengan checksum JPEG ber-GPS.
 - `POST_NOTIFICATIONS` (API 33+) diminta saat operasi panjang pertama, bukan saat aplikasi dibuka. Jika ditolak, operasi tetap berjalan.
 - Bahkan dengan akses penuh, `Android/data` dan `Android/obb` milik aplikasi lain tetap tertutup. Itu normal.
 

@@ -4,8 +4,8 @@ Catatan serah terima antar sesi agent. Jaga tetap pendek: tulis keadaan sekarang
 
 ## Sekarang
 
-- **Fase aktif:** 3 (penampil), semua kode sudah ditulis
-- **Langkah berikutnya:** buat CI hijau termasuk `scripts/ci/viewer.sh`, review, jalankan `matrix.yml`, centang Fase 3, lalu Fase 4
+- **Fase aktif:** 3 (penampil) dan 4 (folder, copy, pindah), semua kode sudah ditulis
+- **Langkah berikutnya:** buat CI hijau termasuk `scripts/ci/viewer.sh` dan `scripts/ci/files.sh`, jalankan `matrix.yml`, centang Fase 3 dan 4, lalu Fase 5
 - **CI terakhir:** lihat `gh run list --limit 3`
 - **Penghalang:** tidak ada
 
@@ -20,10 +20,13 @@ Catatan serah terima antar sesi agent. Jaga tetap pendek: tulis keadaan sekarang
 | 2026-12-27 | Root opsional dan mati secara bawaan | Pilihan pemilik |
 | 2026-12-27 | JNI manual dengan crate `jni`, bukan UniFFI | UniFFI menambah JNA. Panggilan kita sedikit dan berkelompok |
 | 2026-12-27 | Kunci tanda tangan ada di `~/.zetilace-keys` di HP pemilik dan di GitHub Secrets | Jangan dibuat ulang. CI mencocokkan sidik jari dengan `scripts/ci/release-cert.sha256` |
-| 2026-12-27 | `ACCESS_MEDIA_LOCATION` pada akses penuh diminta saat copy pertama (Fase 4) | Tidak perlu untuk melihat, dan dialognya tidak menghalangi awal pemakaian |
+| 2026-12-28 | Tidak ada dialog `ACCESS_MEDIA_LOCATION` sebelum copy | Android 11+ tidak menyembunyikan lokasi dari aplikasi dengan akses semua file. Android 10 memintanya bersama izin penyimpanan. `scripts/ci/files.sh` membuktikannya dengan checksum JPEG ber-GPS saat izin itu dicabut |
 | 2026-12-27 | Coil tanpa cache disk, thumbnail hanya 256 dan 512 px | Thumbnail sudah disimpan sistem. Dua ukuran membuat cache memori tetap berguna saat kolom berubah |
 | 2026-12-27 | Data uji 50.000 item hanya di APK debug, aktif jika file `test-items` ada | APK release tidak memuat kode uji |
-| 2026-12-27 | Tab Album berisi pesan "belum tersedia" sampai Fase 4 | Navigasi sudah final, isinya menyusul |
+| 2026-12-28 | Sesudah operasi file, indeks diperbarui lewat pindai MediaStore lalu sinkron, bukan diedit langsung | Satu sumber kebenaran, dan indeks tidak bisa berbeda dari isi penyimpanan |
+| 2026-12-28 | Urungkan hanya untuk pindah dalam satu penyimpanan tanpa Ganti | Hanya itu yang bisa dikembalikan utuh tanpa menyalin ulang |
+| 2026-12-28 | Folder baru dibuat di `Pictures` pada penyimpanan yang dipilih | Terlihat oleh semua aplikasi galeri |
+| 2026-12-28 | `FileJobService` dimulai dengan `startService` biasa saat aplikasi terlihat | Sesudah `startForegroundService`, sistem mematikan aplikasi bila notifikasinya ditolak |
 | 2026-12-27 | Foto dari aplikasi lain dibuka di `ViewerActivity` terpisah | Tidak perlu izin penyimpanan atau indeks |
 | 2026-12-27 | Video tidak diputar otomatis dari pustaka | Player baru dibuat saat tombol putar ditekan, jadi menggeser tetap ringan |
 
