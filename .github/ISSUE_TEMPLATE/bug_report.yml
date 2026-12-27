@@ -1,0 +1,45 @@
+name: Bug report / Laporan bug
+description: Something does not work / Ada yang tidak berfungsi
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please leave out personal photos. / Jangan sertakan foto pribadi.
+  - type: input
+    id: version
+    attributes:
+      label: App version / Versi aplikasi
+      description: Settings, About / Pengaturan, Tentang
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone and Android version / HP dan versi Android
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What happened, and how to repeat it / Apa yang terjadi dan cara mengulanginya
+    validations:
+      required: true
+  - type: dropdown
+    id: files
+    attributes:
+      label: Were files lost or damaged? / Ada file hilang atau rusak?
+      options:
+        - No / Tidak
+        - Yes / Ya
+        - Not sure / Tidak yakin
+    validations:
+      required: true
+  - type: dropdown
+    id: storage
+    attributes:
+      label: Storage / Penyimpanan
+      options:
+        - Internal
+        - SD card
+        - USB
+        - Not related / Tidak terkait

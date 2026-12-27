@@ -44,6 +44,7 @@ Catatan serah terima antar sesi agent. Jaga tetap pendek: tulis keadaan sekarang
 | 2026-12-27 | Video tidak diputar otomatis dari pustaka | Player baru dibuat saat tombol putar ditekan, jadi menggeser tetap ringan |
 | 2026-12-28 | Album tersembunyi juga hilang dari layar Album dan pindah ke halaman "Album tersembunyi". Favorit punya baris sendiri di atas layar Album | Masukan pemilik sesudah mencoba APK di HP |
 | 2026-12-28 | Uji emulator tidak lagi menahan pekerjaan. Yang wajib hijau: job `rust` dan `build` | Pilihan pemilik: ia menguji APK di HP-nya sendiri |
+| 2026-12-28 | Rilis pertama: versi 1.0.0, tag `v1.0.0-lts`. LTS berarti jalur 1.0 hanya mendapat perbaikan keamanan, kehilangan data, dan crash. Lisensi belum dipilih | Permintaan pemilik |
 
 ## Hasil ukur
 
