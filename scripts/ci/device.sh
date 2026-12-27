@@ -75,7 +75,11 @@ install_app() {
     adb shell settings put global hide_error_dialogs 1
     adb install -r "$apk"
     adb logcat -G 16M
-    adb logcat -c
+    # Android 8 refuses now and then while the log is busy. Older lines are not about this app anyway.
+    for _ in 1 2 3; do
+        if adb logcat -c; then break; fi
+        sleep 1
+    done
     adb shell settings put global window_animation_scale 0
     adb shell settings put global transition_animation_scale 0
 }
