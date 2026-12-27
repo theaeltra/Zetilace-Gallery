@@ -346,10 +346,10 @@ private fun SelectionActions(selection: SelectionState, onFiles: (FileAction, Ma
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val isEnabled = selection.count > 0
+    val tooMany = stringResource(R.string.share_limit, SHARE_LIMIT)
     ActionButton(ZetilaceIcons.Share, R.string.viewer_share, isEnabled) {
         if (selection.count > SHARE_LIMIT) {
-            val text = context.getString(R.string.share_limit, SHARE_LIMIT)
-            Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+            Toast.makeText(context, tooMany, Toast.LENGTH_LONG).show()
         } else {
             scope.launch { shareMedia(context, selection.uris()) }
         }

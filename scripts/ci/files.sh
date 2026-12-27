@@ -71,6 +71,8 @@ allow_all_files
 # The copy of a photo must keep its location even if the app may not see it.
 if [ "$sdk" -ge 29 ]; then adb shell pm revoke "$app" android.permission.ACCESS_MEDIA_LOCATION; fi
 if [ "$sdk" -ge 33 ]; then adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS; fi
+# Keeps the result with its undo button on the screen.
+if [ "$sdk" -ge 29 ]; then adb shell settings put secure accessibility_interactive_ui_timeout_ms 30000; fi
 original="$(local_sums)"
 expect_files Files "$original" "before the test"
 

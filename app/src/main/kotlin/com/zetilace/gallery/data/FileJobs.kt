@@ -222,7 +222,7 @@ internal fun undoOf(job: FileJob, outcomes: List<FileOutcome>, roots: List<Strin
 }
 
 internal fun changedPaths(job: FileJob, outcomes: List<FileOutcome>): List<String> = buildList {
-    job.items.zip(outcomes) { item, outcome ->
+    for ((item, outcome) in job.items.zip(outcomes)) {
         when (outcome) {
             is FileOutcome.Done -> {
                 add(outcome.path)
