@@ -28,6 +28,7 @@ import coil3.request.ImageRequest
 import coil3.request.Options
 import coil3.size.Precision
 import com.zetilace.gallery.core.MediaKind
+import com.zetilace.gallery.core.TrashedFile
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
@@ -88,6 +89,8 @@ fun imageLoader(context: Context): ImageLoader = ImageLoader.Builder(context)
     .components {
         add(ThumbKeyer)
         add(ThumbFetcher.Factory(context.contentResolver))
+        add(VideoFileKeyer)
+        add(VideoFileFetcher.Factory)
         add(if (Build.VERSION.SDK_INT >= 28) AnimatedImageDecoder.Factory() else GifDecoder.Factory())
     }
     .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.2).build() }
@@ -98,6 +101,37 @@ fun imageLoader(context: Context): ImageLoader = ImageLoader.Builder(context)
 
 private const val PARALLEL = 6
 private const val RETRY_MS = 30_000L
+
+/** Thumbnail of a file that MediaStore does not know. */
+fun fileThumbRequest(context: Context, file: TrashedFile): ImageRequest = ImageRequest.Builder(context)
+    .data(if (file.kind == MediaKind.Video) VideoFile(file.path, file.modifiedS) else File(file.path))
+    .size(ThumbSize.Small.px)
+    .build()
+
+private data class VideoFile(val path: String, val modifiedS: Long)
+
+private object VideoFileKeyer : Keyer<VideoFile> {
+    override fun key(data: VideoFile, options: Options): String = "${data.path}/${data.modifiedS}"
+}
+
+private class VideoFileFetcher(private val video: VideoFile) : Fetcher {
+    override suspend fun fetch(): FetchResult {
+        val bitmap = if (Build.VERSION.SDK_INT >= 29) {
+            val size = Size(ThumbSize.Small.px, ThumbSize.Small.px)
+            ThumbnailUtils.createVideoThumbnail(File(video.path), size, null)
+        } else {
+            @Suppress("DEPRECATION")
+            ThumbnailUtils.createVideoThumbnail(video.path, MediaStore.Video.Thumbnails.MINI_KIND)
+                ?: throw IOException("No thumbnail")
+        }
+        return ImageFetchResult(image = bitmap.asImage(), isSampled = false, dataSource = DataSource.DISK)
+    }
+
+    object Factory : Fetcher.Factory<VideoFile> {
+        override fun create(data: VideoFile, options: Options, imageLoader: ImageLoader): Fetcher =
+            VideoFileFetcher(data)
+    }
+}
 
 private object ThumbKeyer : Keyer<MediaThumb> {
     override fun key(data: MediaThumb, options: Options): String = data.key

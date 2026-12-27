@@ -13,6 +13,7 @@ import com.zetilace.gallery.ui.files.FilesViewModel
 import com.zetilace.gallery.ui.home.HomeScreen
 import com.zetilace.gallery.ui.library.LibraryViewModel
 import com.zetilace.gallery.ui.theme.ZetilaceTheme
+import com.zetilace.gallery.ui.trash.TrashViewModel
 
 class MainActivity : ComponentActivity() {
     private val container by lazy { (application as GalleryApp).container }
@@ -21,17 +22,19 @@ class MainActivity : ComponentActivity() {
             initializer { LibraryViewModel(container.media, container.settings, createSavedStateHandle()) }
             initializer { AlbumsViewModel(container.media, container.albums, container.settings) }
             initializer { FilesViewModel(container.media, container.jobs, container.albums, container.cardAccess) }
+            initializer { TrashViewModel(container.media, container.jobs) }
         }
     }
     private val library: LibraryViewModel by viewModels { models.value }
     private val albums: AlbumsViewModel by viewModels { models.value }
     private val files: FilesViewModel by viewModels { models.value }
+    private val trash: TrashViewModel by viewModels { models.value }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            ZetilaceTheme { HomeScreen(library, albums, files, container.settings) }
+            ZetilaceTheme { HomeScreen(library, albums, files, trash, container.settings) }
         }
     }
 

@@ -110,6 +110,25 @@ internal object NativeCore {
         files: CardFiles?,
         cards: ByteArray,
     ): ByteArray
+    @JvmStatic external fun nativeTrashChange(
+        progress: Long,
+        action: Int,
+        paths: ByteArray,
+        nowMs: Long,
+        atomicRename: Boolean,
+        journal: ByteArray,
+        roots: ByteArray,
+        files: CardFiles?,
+        cards: ByteArray,
+    ): ByteArray
+    @JvmStatic external fun nativeTrashList(roots: ByteArray): ByteArray
+    @JvmStatic external fun nativeTrashClean(
+        nowMs: Long,
+        journal: ByteArray,
+        roots: ByteArray,
+        files: CardFiles?,
+        cards: ByteArray,
+    ): Int
     @JvmStatic external fun nativeIsFolderName(name: ByteArray): Boolean
     @JvmStatic external fun nativeFreeSpace(folder: ByteArray): Long
 }

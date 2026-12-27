@@ -16,6 +16,7 @@ run() {
 run smoke "$release" "$out"
 run viewer "$release" "$out/viewer"
 run files "$release" "$out/files"
+run trash "$release" "$out/trash"
 run card "$release" "$out/card"
 if [ -n "$debug" ]; then
     run usb "$debug" "$out/usb"

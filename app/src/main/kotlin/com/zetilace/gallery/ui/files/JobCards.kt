@@ -30,7 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.zetilace.gallery.R
 import com.zetilace.gallery.core.FailureReason
-import com.zetilace.gallery.core.FileAction
+import com.zetilace.gallery.data.JobKind
 import com.zetilace.gallery.data.JobSummary
 import com.zetilace.gallery.data.RunningJob
 import com.zetilace.gallery.ui.components.BarButton
@@ -40,7 +40,7 @@ import com.zetilace.gallery.ui.icons.ZetilaceIcons
 import com.zetilace.gallery.ui.theme.ZetilaceTheme
 import kotlinx.coroutines.delay
 
-/** What is being copied or moved, and how that went. */
+/** What is being done to files, and how that went. */
 @Composable
 internal fun JobCards(
     running: RunningJob?,
@@ -82,14 +82,8 @@ private fun ProgressCard(job: RunningJob, onCancel: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val target = job.target
             Text(
-                text = when {
-                    job.isCancelling -> stringResource(R.string.job_cancelling)
-                    target == null -> stringResource(R.string.job_moving_back)
-                    job.action == FileAction.Copy -> stringResource(R.string.job_copying_to, target)
-                    else -> stringResource(R.string.job_moving_to, target)
-                },
+                text = if (job.isCancelling) stringResource(R.string.job_cancelling) else runningText(job),
                 style = ZetilaceTheme.typography.body,
                 color = ZetilaceTheme.colors.textPrimary,
             )
@@ -116,6 +110,16 @@ private fun ProgressCard(job: RunningJob, onCancel: () -> Unit) {
         }
         if (!job.isCancelling) QuietButton(stringResource(R.string.cancel), onCancel, Modifier)
     }
+}
+
+@Composable
+private fun runningText(job: RunningJob): String = when (job.kind) {
+    JobKind.Copy -> stringResource(R.string.job_copying_to, job.target.orEmpty())
+    JobKind.Move -> stringResource(R.string.job_moving_to, job.target.orEmpty())
+    JobKind.MoveBack -> stringResource(R.string.job_moving_back)
+    JobKind.Trash -> stringResource(R.string.job_trashing)
+    JobKind.Restore -> stringResource(R.string.job_restoring)
+    JobKind.Delete -> stringResource(R.string.job_deleting)
 }
 
 @Composable
@@ -160,13 +164,16 @@ private fun SummaryCard(summary: JobSummary, onUndo: () -> Unit, onDismiss: () -
 
 @Composable
 private fun summaryLines(summary: JobSummary): List<String> = buildList {
-    val target = summary.target
+    val target = summary.target.orEmpty()
     if (summary.done > 0) {
         add(
-            when {
-                target == null -> countText(R.plurals.job_moved_back, summary.done)
-                summary.action == FileAction.Copy -> countText(R.plurals.job_copied, summary.done, target)
-                else -> countText(R.plurals.job_moved, summary.done, target)
+            when (summary.kind) {
+                JobKind.Copy -> countText(R.plurals.job_copied, summary.done, target)
+                JobKind.Move -> countText(R.plurals.job_moved, summary.done, target)
+                JobKind.MoveBack -> countText(R.plurals.job_moved_back, summary.done)
+                JobKind.Trash -> countText(R.plurals.job_trashed, summary.done)
+                JobKind.Restore -> countText(R.plurals.job_restored, summary.done)
+                JobKind.Delete -> countText(R.plurals.job_deleted, summary.done)
             },
         )
     }

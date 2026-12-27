@@ -60,6 +60,9 @@ object ZetilaceIcons {
     val Move = icon("Move", "$FOLDER M8.5 13.5h6.5 M12.5 11l2.5 2.5-2.5 2.5")
     val Search = icon("Search", "M4.5 10.5a6 6 0 1 0 12 0a6 6 0 1 0-12 0 M15 15l4.5 4.5")
 
+    val Trash = icon("Trash", "M4.5 7h15 M9 7v-2.5h6v2.5 M6.5 7l1 12.5h9l1-12.5 M10.5 10.5v5.5 M13.5 10.5v5.5")
+    val Restore = icon("Restore", "M8 5l-4 4 4 4 M4 9h10a5 5 0 0 1 0 10h-6")
+
     val Heart = icon("Heart", HEART)
     val HeartFilled = icon("HeartFilled", HEART, isFilled = true)
     val Pin = icon("Pin", "M9 4.5h6l-0.8 6 3.3 3.5h-11l3.3-3.5z M12 14v6")

@@ -98,6 +98,9 @@ import com.zetilace.gallery.ui.library.rememberLibraryGridState
 import com.zetilace.gallery.ui.permission.PermissionScreen
 import com.zetilace.gallery.ui.permission.rememberAccessRequester
 import com.zetilace.gallery.ui.theme.ZetilaceTheme
+import com.zetilace.gallery.ui.trash.DeleteDialog
+import com.zetilace.gallery.ui.trash.TrashScreen
+import com.zetilace.gallery.ui.trash.TrashViewModel
 import kotlinx.coroutines.launch
 
 private enum class Tab(@param:StringRes val title: Int, val icon: ImageVector) {
@@ -109,7 +112,13 @@ private val BarShape = RoundedCornerShape(28.dp)
 private val ButtonShape = RoundedCornerShape(24.dp)
 
 @Composable
-fun HomeScreen(library: LibraryViewModel, albums: AlbumsViewModel, files: FilesViewModel, store: SettingsStore) {
+fun HomeScreen(
+    library: LibraryViewModel,
+    albums: AlbumsViewModel,
+    files: FilesViewModel,
+    trash: TrashViewModel,
+    store: SettingsStore,
+) {
     val settings by store.settings.collectAsStateWithLifecycle()
     val filter by library.filter.collectAsStateWithLifecycle()
     val albumFilter by library.albumFilter.collectAsStateWithLifecycle()
@@ -138,8 +147,14 @@ fun HomeScreen(library: LibraryViewModel, albums: AlbumsViewModel, files: FilesV
         else -> Unit
     }
 
+    var isTrashOpen by rememberSaveable { mutableStateOf(false) }
+    val inTrash = tab == Tab.Albums && isTrashOpen
     // The grid on screen, if there is one.
-    val shown = if (tab == Tab.Library) libraryState else album?.library
+    val shown = when {
+        tab == Tab.Library -> libraryState
+        inTrash -> null
+        else -> album?.library
+    }
     val shownGrid = if (tab == Tab.Library) libraryGrid else albumGrid
     val selection = if (tab == Tab.Library) library.selection else library.albumSelection
     val isSelecting = selection.isActive && shown is LibraryUiState.Content
@@ -152,9 +167,13 @@ fun HomeScreen(library: LibraryViewModel, albums: AlbumsViewModel, files: FilesV
         if (canChange) files.pick(action, media) else requester.allowAll()
     }
 
+    val delete = { media: Map<String, LongArray> -> if (canChange) files.trash(media) else requester.allowAll() }
+
     BackHandler(enabled = isSelecting || tab != Tab.Library) {
         when {
             isSelecting -> selection.clear()
+            inTrash && trash.selected.isNotEmpty() -> trash.clear()
+            inTrash -> isTrashOpen = false
             album != null -> library.openAlbum(null)
             else -> tab = Tab.Library
         }
@@ -162,6 +181,7 @@ fun HomeScreen(library: LibraryViewModel, albums: AlbumsViewModel, files: FilesV
     AfterStart(files.started) {
         library.selection.clear()
         library.albumSelection.clear()
+        trash.clear()
     }
 
     var viewed by rememberSaveable { mutableStateOf<MediaRef?>(null) }
@@ -199,13 +219,29 @@ fun HomeScreen(library: LibraryViewModel, albums: AlbumsViewModel, files: FilesV
                     GridMenu(filter, chosen, library::setFilter, sort)
                 },
             )
+        } else if (inTrash) {
+            val trashed by trash.files.collectAsStateWithLifecycle()
+            TrashScreen(
+                files = trashed,
+                selected = trash.selected,
+                bottomPadding = bottomPadding,
+                onToggle = trash::toggle,
+                onSelectAll = trash::selectAll,
+                onClear = trash::clear,
+                onEmpty = { trash.askToDelete(trashed.orEmpty()) },
+                onBack = { isTrashOpen = false },
+            )
         } else if (opened == null || albumGrid == null) {
             AlbumsScreen(
                 content = albumsContent,
                 state = albumList,
                 bottomPadding = bottomPadding,
                 actions = {
-                    AlbumsMenu(chosen.albumOrder) { order -> store.change { it.copy(albumOrder = order) } }
+                    AlbumsMenu(
+                        order = chosen.albumOrder,
+                        onOrder = { order -> store.change { it.copy(albumOrder = order) } },
+                        onTrash = { if (canChange) isTrashOpen = true else requester.allowAll() },
+                    )
                 },
                 onNewFolder = {
                     if (canChange) albums.askForNewFolder { library.openAlbum(it.folder) } else requester.allowAll()
@@ -256,12 +292,22 @@ fun HomeScreen(library: LibraryViewModel, albums: AlbumsViewModel, files: FilesV
     }
     val buttons = @Composable {
         if (isSelecting) {
-            SelectionActions(selection, pick)
+            SelectionActions(selection, pick, delete)
+        } else if (inTrash && trash.selected.isNotEmpty()) {
+            ActionButton(ZetilaceIcons.Restore, R.string.trash_restore, isEnabled = true) {
+                files.restore(trash.selectedFiles())
+            }
+            ActionButton(ZetilaceIcons.Trash, R.string.trash_delete, isEnabled = true) {
+                trash.askToDelete(trash.selectedFiles())
+            }
         } else {
             Tab.entries.forEach {
                 TabButton(it, it == tab) {
                     // A second tap leads back to all albums.
-                    if (tab == Tab.Albums && it == tab) library.openAlbum(null)
+                    if (tab == Tab.Albums && it == tab) {
+                        library.openAlbum(null)
+                        isTrashOpen = false
+                    }
                     tab = it
                 }
             }
@@ -326,6 +372,7 @@ fun HomeScreen(library: LibraryViewModel, albums: AlbumsViewModel, files: FilesV
                 onShow = { viewed = it },
                 onFiles = { action, ref -> pick(action, mapOf(ref.volume to longArrayOf(ref.id))) },
                 onFavorite = { ref, on -> library.setFavorites(mapOf(ref.volume to longArrayOf(ref.id)), on) },
+                onDelete = { ref -> delete(mapOf(ref.volume to longArrayOf(ref.id))) },
                 onClosed = { viewed = null },
             )
         }
@@ -364,6 +411,16 @@ fun HomeScreen(library: LibraryViewModel, albums: AlbumsViewModel, files: FilesV
     }
     // Last, because it can be opened from the sheet.
     albums.edit?.let { FolderDialog(it, albums::create, albums::rename, albums::dismissEdit) }
+    trash.toDelete?.let { doomed ->
+        DeleteDialog(
+            count = doomed.size,
+            onDelete = {
+                trash.dismissDelete()
+                files.delete(doomed)
+            },
+            onDismiss = trash::dismissDelete,
+        )
+    }
     CardDialog(files.cardAccess)
 }
 
@@ -379,7 +436,11 @@ private fun SaveFailure(library: LibraryViewModel) {
 }
 
 @Composable
-private fun AlbumsMenu(order: AlbumOrder, onOrder: (AlbumOrder) -> Unit) = MoreMenu { close ->
+private fun AlbumsMenu(order: AlbumOrder, onOrder: (AlbumOrder) -> Unit, onTrash: () -> Unit) = MoreMenu { close ->
+    MenuItem(R.string.trash_title) {
+        close()
+        onTrash()
+    }
     MenuTitle(R.string.sort_title)
     for (choice in AlbumOrder.entries) {
         val label = when (choice) {
@@ -417,7 +478,11 @@ private fun AfterStart(started: Int, onStarted: () -> Unit) {
 }
 
 @Composable
-private fun SelectionActions(selection: SelectionState, onFiles: (FileAction, Map<String, LongArray>) -> Unit) {
+private fun SelectionActions(
+    selection: SelectionState,
+    onFiles: (FileAction, Map<String, LongArray>) -> Unit,
+    onDelete: (Map<String, LongArray>) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val isEnabled = selection.count > 0
@@ -431,6 +496,7 @@ private fun SelectionActions(selection: SelectionState, onFiles: (FileAction, Ma
     }
     ActionButton(ZetilaceIcons.Copy, R.string.action_copy, isEnabled) { onFiles(FileAction.Copy, selection.media()) }
     ActionButton(ZetilaceIcons.Move, R.string.action_move, isEnabled) { onFiles(FileAction.Move, selection.media()) }
+    ActionButton(ZetilaceIcons.Trash, R.string.action_delete, isEnabled) { onDelete(selection.media()) }
 }
 
 @Composable
@@ -440,7 +506,7 @@ private fun ActionButton(icon: ImageVector, @StringRes label: Int, isEnabled: Bo
             .clip(ButtonShape)
             .clickable(enabled = isEnabled, role = Role.Button, onClick = onClick)
             .alpha(if (isEnabled) 1f else 0.4f)
-            .widthIn(min = 80.dp)
+            .widthIn(min = 72.dp)
             .heightIn(min = 48.dp)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

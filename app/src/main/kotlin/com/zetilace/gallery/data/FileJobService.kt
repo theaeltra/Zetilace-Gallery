@@ -15,7 +15,6 @@ import androidx.core.app.ServiceCompat
 import com.zetilace.gallery.GalleryApp
 import com.zetilace.gallery.MainActivity
 import com.zetilace.gallery.R
-import com.zetilace.gallery.core.FileAction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -97,7 +96,13 @@ class FileJobService : Service() {
         if (job == null) {
             return builder.setContentTitle(getString(R.string.job_finishing)).setProgress(0, 0, true).build()
         }
-        val title = if (job.action == FileAction.Copy) R.string.job_copying else R.string.job_moving
+        val title = when (job.kind) {
+            JobKind.Copy -> R.string.job_copying
+            JobKind.Move, JobKind.MoveBack -> R.string.job_moving
+            JobKind.Trash -> R.string.job_trashing
+            JobKind.Restore -> R.string.job_restoring
+            JobKind.Delete -> R.string.job_deleting
+        }
         val permille = if (job.totalBytes > 0) (job.bytes * 1000 / job.totalBytes).toInt() else 0
         builder.setContentTitle(getString(title))
             .setContentText(getString(R.string.job_progress, job.items, job.count))

@@ -6,9 +6,9 @@ use std::path::PathBuf;
 
 use jni::errors::ThrowRuntimeExAndDefault;
 use jni::objects::{JByteArray, JClass, JLongArray, JObject};
-use jni::sys::jlong;
+use jni::sys::{jint, jlong};
 use jni::{Env, EnvUnowned};
-use zg_core::ops::{self, Failure, Job, Outcome, Progress, wire};
+use zg_core::ops::{self, Failure, Job, Outcome, Progress, Trash, wire};
 
 use crate::documents::CardFiles;
 use crate::registry::Registry;
@@ -127,11 +127,95 @@ pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeRecover<'
     cards: JByteArray<'local>,
 ) -> JByteArray<'local> {
     env.with_env(|env| -> Result<_> {
-        let roots: Vec<PathBuf> = text(env, &roots)?.lines().map(PathBuf::from).collect();
+        let roots = folders(env, &roots)?;
         let (journal, cards) = (path(env, &journal)?, text(env, &cards)?);
         let recovery = ops::recover(&journal, &roots, &CardFiles::new(env, &files, &cards))?;
         let restored: Vec<_> = recovery.restored.into_iter().map(Outcome::Done).collect();
         Ok(env.byte_array_from_slice(&wire::write_outcomes(&restored))?)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// Puts files into the trash (0), restores them (1) or deletes files in the trash for good (2).
+/// `paths` are separated by zero bytes. Returns one outcome per path.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeTrashChange<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    progress: jlong,
+    action: jint,
+    paths: JByteArray<'local>,
+    now_ms: jlong,
+    atomic_rename: bool,
+    journal: JByteArray<'local>,
+    roots: JByteArray<'local>,
+    files: JObject<'local>,
+    cards: JByteArray<'local>,
+) -> JByteArray<'local> {
+    env.with_env(|env| -> Result<_> {
+        let progress = PROGRESS.get(progress)?;
+        let paths: Vec<PathBuf> = env
+            .convert_byte_array(&paths)?
+            .split(|byte| *byte == 0)
+            .filter(|path| !path.is_empty())
+            .map(|path| OsString::from_vec(path.to_vec()).into())
+            .collect();
+        let (journal, roots) = (path(env, &journal)?, folders(env, &roots)?);
+        let cards = text(env, &cards)?;
+        let outcomes = {
+            let trash = Trash {
+                roots: &roots,
+                atomic_rename,
+                journals: &journal,
+                documents: &CardFiles::new(env, &files, &cards),
+            };
+            match action {
+                0 => ops::move_to_trash(&trash, &paths, now_ms, &progress)?,
+                1 => ops::restore_trashed(&trash, &paths, &progress)?,
+                2 => ops::delete_trashed(&trash, &paths, &progress),
+                _ => return Err(BridgeError::Argument("unknown action")),
+            }
+        };
+        Ok(env.byte_array_from_slice(&wire::write_outcomes(&outcomes))?)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// Everything in the trash of the volumes, which are UTF-8 lines.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeTrashList<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    roots: JByteArray<'local>,
+) -> JByteArray<'local> {
+    env.with_env(|env| -> Result<_> {
+        let found = ops::list_trash(&folders(env, &roots)?);
+        Ok(env.byte_array_from_slice(&wire::write_trash(&found))?)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// Deletes what has been in the trash for long enough. Returns the number of files.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeTrashClean<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    now_ms: jlong,
+    journal: JByteArray<'local>,
+    roots: JByteArray<'local>,
+    files: JObject<'local>,
+    cards: JByteArray<'local>,
+) -> jint {
+    env.with_env(|env| -> Result<_> {
+        let (journal, roots) = (path(env, &journal)?, folders(env, &roots)?);
+        let cards = text(env, &cards)?;
+        let trash = Trash {
+            roots: &roots,
+            atomic_rename: false,
+            journals: &journal,
+            documents: &CardFiles::new(env, &files, &cards),
+        };
+        Ok(ops::clean_trash(&trash, now_ms) as jint)
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }
@@ -210,6 +294,11 @@ fn folder_outcome<'local>(
 
 fn read_job(env: &Env<'_>, bytes: &JByteArray<'_>) -> Result<Job> {
     wire::read_job(&env.convert_byte_array(bytes)?).ok_or(BridgeError::Argument("invalid job"))
+}
+
+/// UTF-8 lines.
+fn folders(env: &Env<'_>, bytes: &JByteArray<'_>) -> Result<Vec<PathBuf>> {
+    Ok(text(env, bytes)?.lines().map(PathBuf::from).collect())
 }
 
 fn path(env: &Env<'_>, bytes: &JByteArray<'_>) -> Result<PathBuf> {

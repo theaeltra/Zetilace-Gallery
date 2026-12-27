@@ -13,6 +13,8 @@ import com.zetilace.gallery.core.FileOutcome
 import com.zetilace.gallery.core.FileProgress
 import com.zetilace.gallery.core.FileStamp
 import com.zetilace.gallery.core.JobCheck
+import com.zetilace.gallery.core.TrashAction
+import com.zetilace.gallery.core.TrashedFile
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -32,9 +34,28 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** [items] of [count] are finished. [target] is the name of the folder, or null if files are moved back. */
+enum class JobKind {
+    Copy,
+    Move,
+    MoveBack,
+
+    /** Into the trash. */
+    Trash,
+    Restore,
+
+    /** Out of the trash, for good. */
+    Delete,
+}
+
+/**
+ * [target] is the name of the folder for texts, if files are copied or moved. Items that go into the trash or are
+ * deleted have an empty target.
+ */
+data class FileWork(val kind: JobKind, val items: List<FileItem>, val target: String? = null)
+
+/** [items] of [count] are finished. [target] is the name of the folder, if there is a single one. */
 data class RunningJob(
-    val action: FileAction,
+    val kind: JobKind,
     val target: String?,
     val count: Int,
     val items: Int = 0,
@@ -45,19 +66,19 @@ data class RunningJob(
 
 data class JobSummary(
     val id: Long,
-    val action: FileAction,
-    /** Name of the folder, or null if the files were moved back. */
+    val kind: JobKind,
+    /** Name of the folder, if there is a single one. */
     val target: String?,
     val done: Int,
     val skipped: Int,
     /** Copied, but the originals could not be deleted. */
     val copiedOnly: Int,
     val failures: Map<FailureReason, Int>,
-    /** Moves the files back. Null if that is not possible. */
-    val undo: FileJob?,
+    /** Puts the files back. Null if that is not possible. */
+    val undo: FileWork?,
 )
 
-/** Runs copies and moves one after another, for as long as the process lives. */
+/** Changes files, one job after another, for as long as the process lives. */
 class FileJobs internal constructor(
     private val context: Context,
     private val scope: CoroutineScope,
@@ -72,6 +93,11 @@ class FileJobs internal constructor(
 
     /** Results that were not dismissed yet, oldest first. */
     val summaries: StateFlow<List<JobSummary>> = _summaries.asStateFlow()
+
+    private val _trashChanges = MutableStateFlow(0)
+
+    /** Changes when files may have come into or out of the trash. */
+    val trashChanges: StateFlow<Int> = _trashChanges.asStateFlow()
 
     private val pending = AtomicInteger()
 
@@ -94,22 +120,22 @@ class FileJobs internal constructor(
                 volumes.takeIf { access == MediaAccess.Full && state is LibraryState.Ready }
             }.distinctUntilChanged().collect { volumes ->
                 if (volumes.isNullOrEmpty()) return@collect
-                turn.withLock { recover() }
+                turn.withLock {
+                    recover()
+                    cleanTrash()
+                }
                 scans.catchUp()
             }
         }
     }
 
-    /**
-     * Call while the app is visible, because the service cannot be started otherwise. [target] is the name of the
-     * folder, or null to move files back.
-     */
-    fun start(job: FileJob, target: String?) {
+    /** Call while the app is visible, because the service cannot be started otherwise. */
+    fun start(work: FileWork) {
         pending.incrementAndGet()
         val started = round.get()
         scope.launch(Dispatchers.IO) {
             try {
-                val finished = turn.withLock { run(job, target, started) }
+                val finished = turn.withLock { run(work, started) }
                 // The next job does not have to wait for this.
                 scans.finish(finished.scan, finished.changed)
                 media.filesMoved(finished.moves)
@@ -129,6 +155,9 @@ class FileJobs internal constructor(
         job.copy(items = items)
     }
 
+    /** Everything in the trash of the mounted volumes, newest first. Needs [LibraryState.Ready]. */
+    suspend fun trash(): List<TrashedFile> = withContext(Dispatchers.IO) { FileOps.listTrash(roots()) }
+
     /** Finished files stay where they are, the rest remains untouched. */
     fun cancel() {
         _running.update { it?.copy(isCancelling = true) }
@@ -142,7 +171,7 @@ class FileJobs internal constructor(
 
     fun undo(summary: JobSummary) {
         dismiss(summary.id)
-        summary.undo?.let { start(it, target = null) }
+        summary.undo?.let(::start)
     }
 
     fun dismiss(id: Long) = _summaries.update { all -> all.filter { it.id != id } }
@@ -150,11 +179,21 @@ class FileJobs internal constructor(
     /** What is left to do outside of [turn]. */
     private class Finished(val scan: File?, val changed: List<String>, val moves: List<FileMove>)
 
-    private suspend fun run(wanted: FileJob, target: String?, started: Int): Finished {
+    private suspend fun run(work: FileWork, started: Int): Finished {
         recover()
+        return when (work.kind) {
+            JobKind.Copy, JobKind.Move, JobKind.MoveBack -> transfer(work, started)
+            JobKind.Trash -> changeTrash(work, TrashAction.Put, started)
+            JobKind.Restore -> changeTrash(work, TrashAction.Restore, started)
+            JobKind.Delete -> changeTrash(work, TrashAction.Delete, started)
+        }
+    }
+
+    private suspend fun transfer(work: FileWork, started: Int): Finished {
+        val isMove = work.kind != JobKind.Copy
+        val wanted = FileJob(if (isMove) FileAction.Move else FileAction.Copy, work.items)
         // The jobs before this one may have changed the folder since the user was asked.
         val job = keepChanged(wanted, ::stampOf)
-        val isMove = job.action == FileAction.Move
         // Asked before the job, because a card may be gone afterwards.
         val volumes = mediaVolumes(context)
         fun moves(paths: List<Pair<String, String>>) = paths.mapNotNull { (from, to) ->
@@ -171,30 +210,56 @@ class FileJobs internal constructor(
                 expected = job.items.map { it.source to it.target }.filterNot { (_, to) -> File(to).exists() }
                 media.filesMove(moves(expected))
             }
-            execute(job, target, started).also { all ->
-                // What could not be put back on a card may work now, instead of at the next job.
-                if (all.any { it is FileOutcome.Failed }) recover()
-            }
+            execute(work, started) { FileOps.run(job, it, journal, cards) }
         } else {
-            job.items.map { FileOutcome.Failed(FailureReason.Cancelled, "") }
-        }
-        outcomes.forEach {
-            if (it is FileOutcome.Failed && it.reason != FailureReason.Cancelled) {
-                Log.w(TAG, "${job.action} failed: ${it.reason} ${it.message}")
-            }
+            cancelled(work)
         }
         val moved = moves(movedFiles(job, outcomes))
         val wrong = wrongFavorites(job, outcomes, expected.mapTo(HashSet()) { (_, to) -> to })
         media.filesForget(wrong.mapNotNull { placeOf(it, volumes) })
         media.filesMove(moved)
-        val undo = if (target == null) null else undoOf(job, outcomes, volumes.map { it.root })
-        _summaries.update { it + summaryOf(ids.incrementAndGet(), job.action, target, outcomes, undo) }
+        val undo = if (work.kind == JobKind.Move) undoOf(job, outcomes, volumes.map { it.root }) else null
+        report(work, outcomes, undo?.let { FileWork(JobKind.MoveBack, it.items) })
         return Finished(scan, changedPaths(job, outcomes), moved)
     }
 
-    private suspend fun execute(job: FileJob, target: String?, started: Int): List<FileOutcome> = coroutineScope {
+    /** Favorites stay marked at the place a file came from, so that it is one again when it returns. */
+    private suspend fun changeTrash(work: FileWork, action: TrashAction, started: Int): Finished {
+        val sources = work.items.map { it.source }
+        var scan: File? = null
+        val outcomes = if (started == round.get()) {
+            scan = when (action) {
+                TrashAction.Put -> scans.open(removed = sources, added = emptyList())
+                TrashAction.Restore -> scans.open(removed = emptyList(), added = work.items.map { it.target })
+                TrashAction.Delete -> null
+            }
+            execute(work, started) { FileOps.changeTrash(action, sources, it, journal, roots(), cards) }
+        } else {
+            cancelled(work)
+        }
+        _trashChanges.update { it + 1 }
+        report(work, outcomes, restoreOf(work, outcomes))
+        return Finished(scan, trashChanges(work, outcomes), emptyList())
+    }
+
+    private fun report(work: FileWork, outcomes: List<FileOutcome>, undo: FileWork?) {
+        outcomes.forEach {
+            if (it is FileOutcome.Failed && it.reason != FailureReason.Cancelled) {
+                Log.w(TAG, "${work.kind} failed: ${it.reason} ${it.message}")
+            }
+        }
+        _summaries.update { it + summaryOf(ids.incrementAndGet(), work, outcomes, undo) }
+    }
+
+    private fun cancelled(work: FileWork) = work.items.map { FileOutcome.Failed(FailureReason.Cancelled, "") }
+
+    private suspend fun execute(
+        work: FileWork,
+        started: Int,
+        change: (FileProgress) -> List<FileOutcome>,
+    ): List<FileOutcome> = coroutineScope {
         val current = FileProgress()
-        _running.value = RunningJob(job.action, target, job.items.size)
+        _running.value = RunningJob(work.kind, work.target, work.items.size)
         synchronized(progressLock) { progress = current }
         // Cancelled before there was something to cancel.
         if (started != round.get()) cancel()
@@ -205,24 +270,40 @@ class FileJobs internal constructor(
                 delay(PROGRESS_MS)
             }
         }
-        try {
-            FileOps.run(job, current, journal, cards)
+        val outcomes = try {
+            change(current)
         } catch (e: RuntimeException) {
             // Only thrown if the journal cannot be written, which is before any file is touched.
             Log.e(TAG, "Could not start", e)
-            job.items.map { FileOutcome.Failed(FailureReason.Other, "") }
+            work.items.map { FileOutcome.Failed(FailureReason.Other, "") }
         } finally {
             updates.cancelAndJoin()
             synchronized(progressLock) { progress = null }
             current.close()
             _running.value = null
         }
+        // What could not be put back on a card may work now, instead of at the next job.
+        if (outcomes.any { it is FileOutcome.Failed }) recover()
+        outcomes
+    }
+
+    private fun roots() = mediaVolumes(context).map { it.root }
+
+    /** Holds [turn]. */
+    private fun cleanTrash() {
+        val count = try {
+            FileOps.cleanTrash(journal, roots(), cards)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Could not clean up the trash", e)
+            0
+        }
+        if (count > 0) _trashChanges.update { it + 1 }
     }
 
     /** Holds [turn]. Repeated before every job, because what is left on a removed card has to wait for its return. */
     private fun recover() {
         val restored = try {
-            FileOps.recover(journal, mediaVolumes(context).map { it.root }, cards)
+            FileOps.recover(journal, roots(), cards)
         } catch (e: RuntimeException) {
             Log.w(TAG, "Could not clean up after an interrupted job", e)
             emptyList()
@@ -248,11 +329,11 @@ internal fun keepChanged(job: FileJob, stampOf: (path: String) -> FileStamp?): F
     },
 )
 
-private fun summaryOf(id: Long, action: FileAction, target: String?, outcomes: List<FileOutcome>, undo: FileJob?) =
+private fun summaryOf(id: Long, work: FileWork, outcomes: List<FileOutcome>, undo: FileWork?) =
     JobSummary(
         id = id,
-        action = action,
-        target = target,
+        kind = work.kind,
+        target = work.target,
         done = outcomes.count { it is FileOutcome.Done },
         skipped = outcomes.count { it is FileOutcome.Skipped },
         copiedOnly = outcomes.count { it is FileOutcome.CopiedOnly },
@@ -302,3 +383,42 @@ internal fun changedPaths(job: FileJob, outcomes: List<FileOutcome>): List<Strin
         }
     }
 }
+
+/** Null unless files were put into the trash. */
+internal fun restoreOf(work: FileWork, outcomes: List<FileOutcome>): FileWork? {
+    if (work.kind != JobKind.Trash) return null
+    val gone = work.items.zip(outcomes).mapNotNull { (item, outcome) ->
+        (outcome as? FileOutcome.Done)?.let { FileItem(source = it.path, target = item.source) }
+    }
+    return if (gone.isEmpty()) null else FileWork(JobKind.Restore, gone)
+}
+
+/** Like [changedPaths]. What is in the trash does not concern MediaStore. */
+internal fun trashChanges(work: FileWork, outcomes: List<FileOutcome>): List<String> =
+    work.items.zip(outcomes).mapNotNull { (item, outcome) ->
+        when (work.kind) {
+            JobKind.Trash -> item.source.takeIf {
+                outcome is FileOutcome.Done ||
+                    (outcome is FileOutcome.Failed && outcome.reason == FailureReason.SourceMissing)
+            }
+            JobKind.Restore -> when (outcome) {
+                is FileOutcome.Done -> outcome.path
+                is FileOutcome.CopiedOnly -> outcome.path
+                else -> null
+            }
+            else -> null
+        }
+    }
+
+/** Where [file] goes when it is restored, unless that name is taken. */
+internal fun restoreItem(file: TrashedFile): FileItem {
+    val root = file.path.substringBeforeLast("/$TRASH_FOLDER/")
+    val folder = when (file.origin) {
+        null -> "$root/Pictures"
+        "" -> root
+        else -> "$root/${file.origin}"
+    }
+    return FileItem(source = file.path, target = "$folder/${file.name}")
+}
+
+private const val TRASH_FOLDER = ".zetilace-trash"

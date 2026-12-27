@@ -188,4 +188,31 @@
     <string name="album_unhide">Tampilkan di pustaka</string>
     <string name="album_pinned">Disematkan</string>
     <string name="album_hidden">Disembunyikan dari pustaka</string>
+
+    <string name="action_delete">Hapus</string>
+    <string name="trash_title">Sampah</string>
+    <string name="trash_empty">Kosong. Yang kamu hapus disimpan di Sampah selama 30 hari sebelum hilang permanen.</string>
+    <string name="trash_note">Semua di sini dihapus permanen 30 hari setelah masuk Sampah.</string>
+    <string name="trash_empty_all">Kosongkan Sampah</string>
+    <string name="trash_restore">Pulihkan</string>
+    <string name="trash_delete">Hapus permanen</string>
+    <string name="trash_delete_text">Tindakan ini tidak bisa diurungkan.</string>
+    <plurals name="trash_delete_title">
+        <item quantity="other">Hapus %1$s item secara permanen?</item>
+    </plurals>
+    <plurals name="trash_days_left">
+        <item quantity="other">%1$s hari lagi</item>
+    </plurals>
+    <string name="job_trashing">Memindahkan ke Sampah…</string>
+    <string name="job_restoring">Memulihkan…</string>
+    <string name="job_deleting">Menghapus…</string>
+    <plurals name="job_trashed">
+        <item quantity="other">%1$s item dipindahkan ke Sampah</item>
+    </plurals>
+    <plurals name="job_restored">
+        <item quantity="other">%1$s item dipulihkan</item>
+    </plurals>
+    <plurals name="job_deleted">
+        <item quantity="other">%1$s item dihapus permanen</item>
+    </plurals>
 </resources>

@@ -62,6 +62,7 @@ fun ViewerScreen(
     autoPlay: Boolean = false,
     onFiles: ((FileAction) -> Unit)? = null,
     onFavorite: ((Boolean) -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val video = rememberVideoState()
@@ -134,7 +135,7 @@ fun ViewerScreen(
             val all = items()
             if (index < all.size) ViewerPage(all[index], all.key(index), state, video, scope, close)
         }
-        ViewerControls(shown, item, state, video, onFiles, onFavorite, close)
+        ViewerControls(shown, item, state, video, onFiles, onFavorite, onDelete, close)
     }
     if (state.showsInfo) InfoSheet(item, onDismiss = { state.showsInfo = false })
 }

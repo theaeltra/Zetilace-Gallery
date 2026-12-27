@@ -7,6 +7,7 @@ import com.zetilace.gallery.core.FileItem
 import com.zetilace.gallery.core.FileJob
 import com.zetilace.gallery.core.FolderRef
 import com.zetilace.gallery.data.AlbumEntry
+import com.zetilace.gallery.data.JobKind
 import com.zetilace.gallery.data.JobSummary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,7 +46,7 @@ class FilesStepTest {
     @Test
     fun `cancelling is not a problem`() {
         fun summary(copiedOnly: Int, vararg failures: FailureReason) =
-            JobSummary(1, FileAction.Move, "New", 1, 0, copiedOnly, failures.associateWith { 1 }, null)
+            JobSummary(1, JobKind.Move, "New", 1, 0, copiedOnly, failures.associateWith { 1 }, null)
         assertFalse(summary(0).hasProblems)
         assertFalse(summary(0, FailureReason.Cancelled).hasProblems)
         assertTrue(summary(0, FailureReason.Cancelled, FailureReason.NoSpace).hasProblems)

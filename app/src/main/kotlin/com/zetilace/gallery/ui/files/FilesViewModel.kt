@@ -12,12 +12,16 @@ import com.zetilace.gallery.core.FileAction
 import com.zetilace.gallery.core.FileItem
 import com.zetilace.gallery.core.FileJob
 import com.zetilace.gallery.core.JobCheck
+import com.zetilace.gallery.core.TrashedFile
 import com.zetilace.gallery.data.AlbumEntry
 import com.zetilace.gallery.data.AlbumRepository
 import com.zetilace.gallery.data.CardAccess
 import com.zetilace.gallery.data.FileJobs
+import com.zetilace.gallery.data.FileWork
+import com.zetilace.gallery.data.JobKind
 import com.zetilace.gallery.data.JobSummary
 import com.zetilace.gallery.data.MediaRepository
+import com.zetilace.gallery.data.restoreItem
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -120,6 +124,38 @@ class FilesViewModel(
         if (next.left == 0) start(next.job, next.target) else this.step = next
     }
 
+    /** Puts items into the trash, where they can be restored. [ids] holds item ids by volume. */
+    fun trash(ids: Map<String, LongArray>) {
+        dismiss()
+        preparation = viewModelScope.launch {
+            val paths = media.paths(ids)
+            if (paths.isEmpty()) {
+                step = FilesStep.Impossible(FailureReason.SourceMissing)
+            } else {
+                change(FileWork(JobKind.Trash, paths.map { FileItem(source = it, target = "") }))
+            }
+        }
+    }
+
+    fun restore(files: List<TrashedFile>) {
+        dismiss()
+        preparation = viewModelScope.launch { change(FileWork(JobKind.Restore, files.map(::restoreItem))) }
+    }
+
+    /** Deletes files in the trash for good, so ask before. */
+    fun delete(files: List<TrashedFile>) {
+        dismiss()
+        preparation = viewModelScope.launch {
+            change(FileWork(JobKind.Delete, files.map { FileItem(source = it.path, target = "") }))
+        }
+    }
+
+    private suspend fun change(work: FileWork) {
+        if (work.items.isEmpty() || !cardAccess.ensure(work.items.map { it.source })) return
+        jobs.start(work)
+        started++
+    }
+
     fun dismiss() {
         preparation?.cancel()
         step = null
@@ -132,7 +168,8 @@ class FilesViewModel(
     fun dismissSummary(id: Long) = jobs.dismiss(id)
 
     private fun start(job: FileJob, target: AlbumEntry) {
-        jobs.start(job, target.name)
+        val kind = if (job.action == FileAction.Copy) JobKind.Copy else JobKind.Move
+        jobs.start(FileWork(kind, job.items, target.name))
         viewModelScope.launch { albums.use(target.folder) }
         started++
         step = null

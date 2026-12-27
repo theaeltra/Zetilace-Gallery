@@ -201,4 +201,36 @@
     <string name="album_unhide">Show in library</string>
     <string name="album_pinned">Pinned</string>
     <string name="album_hidden">Hidden from library</string>
+
+    <string name="action_delete">Delete</string>
+    <string name="trash_title">Trash</string>
+    <string name="trash_empty">Nothing here. What you delete stays in the trash for 30 days before it is gone for good.</string>
+    <string name="trash_note">Everything here is deleted for good 30 days after you put it in the trash.</string>
+    <string name="trash_empty_all">Empty trash</string>
+    <string name="trash_restore">Restore</string>
+    <string name="trash_delete">Delete forever</string>
+    <string name="trash_delete_text">This cannot be undone.</string>
+    <plurals name="trash_delete_title">
+        <item quantity="one">Delete %1$s item forever?</item>
+        <item quantity="other">Delete %1$s items forever?</item>
+    </plurals>
+    <plurals name="trash_days_left">
+        <item quantity="one">%1$s day left</item>
+        <item quantity="other">%1$s days left</item>
+    </plurals>
+    <string name="job_trashing">Moving to the trash…</string>
+    <string name="job_restoring">Restoring…</string>
+    <string name="job_deleting">Deleting…</string>
+    <plurals name="job_trashed">
+        <item quantity="one">%1$s item moved to the trash</item>
+        <item quantity="other">%1$s items moved to the trash</item>
+    </plurals>
+    <plurals name="job_restored">
+        <item quantity="one">%1$s item restored</item>
+        <item quantity="other">%1$s items restored</item>
+    </plurals>
+    <plurals name="job_deleted">
+        <item quantity="one">%1$s item deleted forever</item>
+        <item quantity="other">%1$s items deleted forever</item>
+    </plurals>
 </resources>

@@ -102,6 +102,7 @@ internal fun ViewerControls(
     video: VideoState,
     onFiles: ((FileAction) -> Unit)?,
     onFavorite: ((Boolean) -> Unit)?,
+    onDelete: (() -> Unit)?,
     onClose: () -> Unit,
 ) {
     val page = state.pager.currentPage.coerceIn(0, items.size - 1)
@@ -120,7 +121,7 @@ internal fun ViewerControls(
             enter = fadeIn(),
             exit = fadeOut(),
         ) {
-            BottomBar(items, item, state, video, items.isFavorite(page), onFavorite)
+            BottomBar(items, item, state, video, items.isFavorite(page), onFavorite, onDelete)
         }
     }
 }
@@ -226,6 +227,7 @@ private fun BottomBar(
     video: VideoState,
     isFavorite: Boolean,
     onFavorite: ((Boolean) -> Unit)?,
+    onDelete: (() -> Unit)?,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -253,6 +255,7 @@ private fun BottomBar(
             }
             if (item.kind == MediaKind.Video) VideoButtons(video)
             BarButton(ZetilaceIcons.Info, R.string.viewer_info) { state.showsInfo = true }
+            if (onDelete != null) BarButton(ZetilaceIcons.Trash, R.string.action_delete, onDelete)
         }
     }
 }

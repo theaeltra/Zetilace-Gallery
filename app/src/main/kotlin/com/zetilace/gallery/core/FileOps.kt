@@ -62,6 +62,40 @@ internal object FileOps {
             ),
         ).single()
 
+    /** [roots] are the mounted volumes, here and below. Files stay on their volume. */
+    fun changeTrash(
+        action: TrashAction,
+        paths: List<String>,
+        progress: FileProgress,
+        journal: File,
+        roots: List<String>,
+        cards: CardFiles,
+    ): List<FileOutcome> = FileJobFormat.readOutcomes(
+        NativeCore.nativeTrashChange(
+            progress.handle,
+            action.ordinal,
+            paths.joinToString("\u0000").encodeToByteArray(),
+            System.currentTimeMillis(),
+            canRenameAtomically,
+            journal.path.encodeToByteArray(),
+            lines(roots),
+            cards,
+            lines(cards.roots),
+        ),
+    )
+
+    /** Newest first. */
+    fun listTrash(roots: List<String>): List<TrashedFile> = readTrash(NativeCore.nativeTrashList(lines(roots)))
+
+    /** Deletes what has been in the trash for [TRASH_DAYS]. Returns the number of files. */
+    fun cleanTrash(journal: File, roots: List<String>, cards: CardFiles): Int = NativeCore.nativeTrashClean(
+        System.currentTimeMillis(),
+        journal.path.encodeToByteArray(),
+        lines(roots),
+        cards,
+        lines(cards.roots),
+    )
+
     fun isFolderName(name: String): Boolean = NativeCore.nativeIsFolderName(name.encodeToByteArray())
 
     /** Null if unknown. */
@@ -71,7 +105,9 @@ internal object FileOps {
     private fun lines(paths: List<String>) = paths.joinToString("\n").encodeToByteArray()
 
     /** Before Android 11, the system kills apps that call `renameat2`. */
-    private fun encode(job: FileJob) = FileJobFormat.write(job, atomicRename = Build.VERSION.SDK_INT >= 30)
+    private val canRenameAtomically = Build.VERSION.SDK_INT >= 30
+
+    private fun encode(job: FileJob) = FileJobFormat.write(job, atomicRename = canRenameAtomically)
 }
 
 /** Progress of one job. It can be read and cancelled from any thread until it is closed. */

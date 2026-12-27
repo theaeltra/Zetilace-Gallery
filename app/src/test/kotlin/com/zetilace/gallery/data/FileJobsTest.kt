@@ -7,6 +7,8 @@ import com.zetilace.gallery.core.FileItem
 import com.zetilace.gallery.core.FileJob
 import com.zetilace.gallery.core.FileOutcome
 import com.zetilace.gallery.core.FileStamp
+import com.zetilace.gallery.core.MediaKind
+import com.zetilace.gallery.core.TrashedFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -62,6 +64,26 @@ class FileJobsTest {
         val replacing = FileJob(FileAction.Copy, listOf(a.copy(conflict = ConflictChoice.Replace), b))
         val done = listOf(FileOutcome.Done(a.target), FileOutcome.Skipped)
         assertEquals(listOf(a.target), wrongFavorites(replacing, done, emptySet()))
+    }
+
+    @Test
+    fun `files in the trash go back to where they were`() {
+        val trashed = "/storage/emulated/0/.zetilace-trash/1-0/a.jpg"
+        val work = FileWork(JobKind.Trash, listOf(a.copy(target = ""), b.copy(target = "")))
+        val outcomes = listOf(FileOutcome.Done(trashed), FileOutcome.Failed(FailureReason.Busy, ""))
+        val restore = FileWork(JobKind.Restore, listOf(FileItem(trashed, a.source)))
+        assertEquals(restore, restoreOf(work, outcomes))
+        assertEquals(listOf(a.source), trashChanges(work, outcomes))
+
+        val restored = listOf(FileOutcome.Done("/storage/emulated/0/DCIM/a (1).jpg"))
+        assertEquals(listOf("/storage/emulated/0/DCIM/a (1).jpg"), trashChanges(restore, restored))
+        assertNull(restoreOf(restore, restored))
+
+        fun target(origin: String?) =
+            restoreItem(TrashedFile(trashed, origin, null, 0, 0, MediaKind.Photo)).target
+        assertEquals(a.source, target("DCIM"))
+        assertEquals("/storage/emulated/0/a.jpg", target(""))
+        assertEquals("/storage/emulated/0/Pictures/a.jpg", target(null))
     }
 
     @Test
