@@ -28,10 +28,14 @@ Tulis perangkat, commit, jumlah item, dan angkanya.
 
 **Indeks Rust**, HP pemilik (arm64, Android 16), build release, `cargo run --release --example bench`, terbaik dari 10. Target SPEC: muat ≤ 50 ms, urut ≤ 30 ms.
 
-| Item | Muat | Urut tanggal + baris | Nama | Ukuran |
-| --- | --- | --- | --- | --- |
-| 50.000 | 4,1 ms | 4,8 ms | 13,1 ms | 2,5 ms |
-| 100.000 | 12,3 ms | 12,6 ms | 27,9 ms | 5,5 ms |
+| Item | Kondisi HP | Muat | Urut tanggal + baris | Nama | Ukuran |
+| --- | --- | --- | --- | --- | --- |
+| 50.000 | senggang | 4,0 ms | 4,9 ms | 13,6 ms | 2,6 ms |
+| 50.000 | sibuk | 9,1 ms | 18,3 ms | **47,5 ms** | 8,3 ms |
+| 100.000 | senggang | 12,4 ms | 12,8 ms | 28,5 ms | 5,5 ms |
+| 100.000 | sibuk | 27,0 ms | 32,7 ms | 75,6 ms | 14,2 ms |
+
+Sibuk = load average sekitar 18. Urut nama untuk 50.000 item melewati target saat HP sibuk. Urutan bawaan (tanggal) tetap memenuhi target.
 
 ## Menunggu uji manual
 
