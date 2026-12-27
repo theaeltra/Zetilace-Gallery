@@ -1,5 +1,6 @@
 //! Thin bridge between `NativeCore.kt` and `zg-core`. It converts and checks arguments only.
 
+mod files;
 mod registry;
 
 use std::ffi::OsString;
@@ -14,6 +15,7 @@ use jni::{Env, EnvUnowned};
 use registry::Registry;
 use zg_core::{
     Existing, Filter, Library, Query, SortBy, Stamp, Sync, TimeZone, View, missing_ids, stale_ids,
+    wire,
 };
 
 static LIBRARIES: Registry<Library> = Registry::new();
@@ -26,6 +28,8 @@ enum BridgeError {
     Jni(#[from] jni::errors::Error),
     #[error(transparent)]
     Index(#[from] zg_core::IndexError),
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
     #[error("{0}")]
     Argument(&'static str),
 }
@@ -253,7 +257,39 @@ pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeSyncClose
     SYNCS.remove(sync);
 }
 
-/// `zone` holds `from UTC milliseconds, offset milliseconds` pairs.
+/// Folders with media as described at `wire::write_albums`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeAlbums<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    library: jlong,
+) -> JByteArray<'local> {
+    env.with_env(|env| -> Result<_> {
+        let snapshot = LIBRARIES.get(library)?.current().snapshot;
+        Ok(env.byte_array_from_slice(&wire::write_albums(&snapshot))?)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// Paths of items as described at `wire::write_paths`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativePaths<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    library: jlong,
+    volume: JByteArray<'local>,
+    ids: JLongArray<'local>,
+) -> JByteArray<'local> {
+    env.with_env(|env| -> Result<_> {
+        let snapshot = LIBRARIES.get(library)?.current().snapshot;
+        let (volume, ids) = (text(env, &volume)?, longs(env, &ids)?);
+        Ok(env.byte_array_from_slice(&wire::write_paths(&snapshot, &volume, &ids))?)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// Shows only the folder at a path relative to its volume, unless `volume` is null. `zone` holds
+/// `from UTC milliseconds, offset milliseconds` pairs.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeViewOpen<'local>(
     mut env: EnvUnowned<'local>,
@@ -262,9 +298,18 @@ pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeViewOpen<
     sort_by: jint,
     descending: jboolean,
     filter: jint,
+    volume: JByteArray<'local>,
+    folder: JByteArray<'local>,
     zone: JLongArray<'local>,
 ) -> jlong {
     env.with_env(|env| -> Result<_> {
+        let snapshot = LIBRARIES.get(library)?.current().snapshot;
+        let folder = if volume.is_null() {
+            None
+        } else {
+            let (volume, folder) = (text(env, &volume)?, text(env, &folder)?);
+            Some(snapshot.find_folder(&volume, &folder).unwrap_or(u32::MAX))
+        };
         let query = Query {
             sort_by: match sort_by {
                 0 => SortBy::Taken,
@@ -280,13 +325,13 @@ pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeViewOpen<
                 2 => Filter::Videos,
                 _ => return Err(BridgeError::Argument("unknown filter")),
             },
+            folder,
         };
         let values = longs(env, &zone)?;
         let (offsets, []) = values.as_chunks::<2>() else {
             return Err(BridgeError::Argument("incomplete time zone"));
         };
         let zone = TimeZone::new(offsets.iter().map(|&[from, by]| (from, by)).collect())?;
-        let snapshot = LIBRARIES.get(library)?.current().snapshot;
         Ok(VIEWS.insert(View::new(snapshot, query, &zone)))
     })
     .resolve::<ThrowRuntimeExAndDefault>()

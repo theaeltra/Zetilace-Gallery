@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod album;
 mod batch;
 mod bytes;
 mod checksum;
@@ -16,6 +17,7 @@ pub mod testing;
 mod view;
 pub mod wire;
 
+pub use album::{Album, albums};
 pub use error::{IndexError, Result};
 pub use library::{Library, Published};
 pub use model::{Kind, Meta, NO_DATE};

@@ -33,6 +33,7 @@ fn main() -> zg_core::Result<()> {
                 sort_by,
                 descending: true,
                 filter: Filter::All,
+                folder: None,
             };
             let time = best_ms(|| View::new(snapshot.clone(), query, &zone).rows(4));
             println!("  {:10} {time:6.1} ms", format!("{sort_by:?}"));

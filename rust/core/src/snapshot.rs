@@ -135,6 +135,15 @@ impl Snapshot {
         self.id[range].binary_search(&id).ok().map(|at| start + at)
     }
 
+    /// Index of a folder with media.
+    pub fn find_folder(&self, volume: &str, path: &str) -> Option<u32> {
+        let volume = self.volumes.iter().position(|it| it.name == volume)? as u16;
+        self.folders
+            .binary_search_by(|folder| (folder.volume, folder.path.as_str()).cmp(&(volume, path)))
+            .ok()
+            .map(|at| at as u32)
+    }
+
     /// Items of one volume. They are contiguous and sorted by id.
     pub(crate) fn volume_range(&self, volume: u16) -> std::ops::Range<usize> {
         let of = |folder: &u32| self.folders[*folder as usize].volume;

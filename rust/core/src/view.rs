@@ -27,6 +27,8 @@ pub struct Query {
     pub sort_by: SortBy,
     pub descending: bool,
     pub filter: Filter,
+    /// Index of the only folder to show, or `None` for all. Unknown folders are empty.
+    pub folder: Option<u32>,
 }
 
 /// UTC offsets of the device time zone: `(from_utc_ms, offset_ms)`, sorted by time.
@@ -78,6 +80,10 @@ pub struct View {
 impl View {
     pub fn new(snapshot: Arc<Snapshot>, query: Query, zone: &TimeZone) -> Self {
         let mut order: Vec<u32> = (0..snapshot.len() as u32)
+            .filter(|&at| match query.folder {
+                Some(folder) => snapshot.folder[at as usize] == folder,
+                None => true,
+            })
             .filter(|&at| {
                 let kind = snapshot.kind[at as usize];
                 match query.filter {
@@ -216,6 +222,7 @@ fn group_by_day(days: impl Iterator<Item = i32>, descending: bool) -> Vec<Sectio
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Folder;
     use crate::model::Meta;
     use crate::snapshot::{NewItem, Volume};
     use crate::testing::{Random, meta, sample};
@@ -224,6 +231,7 @@ mod tests {
         sort_by: SortBy::Taken,
         descending: true,
         filter: Filter::All,
+        folder: None,
     };
 
     fn utc() -> TimeZone {
@@ -333,6 +341,30 @@ mod tests {
         assert_eq!(order(Filter::All), [0, 1, 2]);
         assert_eq!(order(Filter::Photos), [0, 2]);
         assert_eq!(order(Filter::Videos), [1]);
+    }
+
+    #[test]
+    fn a_folder_shows_only_its_items() {
+        let snapshot = Arc::new(sample(500));
+        for folder in 0..snapshot.folders().len() as u32 {
+            let query = Query {
+                folder: Some(folder),
+                ..NEWEST
+            };
+            let mut order = View::new(snapshot.clone(), query, &utc()).order().to_vec();
+            order.sort_unstable();
+            let expected = (0..500).filter(|&at| snapshot.folder[at as usize] == folder);
+            assert!(order.into_iter().eq(expected));
+            let Folder { volume, path } = &snapshot.folders()[folder as usize];
+            let volume = &snapshot.volumes()[*volume as usize].name;
+            assert_eq!(snapshot.find_folder(volume, path), Some(folder));
+        }
+        assert_eq!(snapshot.find_folder("external_primary", "DCIM"), None);
+        let query = Query {
+            folder: Some(u32::MAX),
+            ..NEWEST
+        };
+        assert!(View::new(snapshot, query, &utc()).order().is_empty());
     }
 
     #[test]
