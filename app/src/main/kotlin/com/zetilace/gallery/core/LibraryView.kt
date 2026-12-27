@@ -1,5 +1,6 @@
 package com.zetilace.gallery.core
 
+import java.io.Serializable
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.time.Instant
@@ -11,10 +12,17 @@ enum class SortBy { Taken, Modified, Name, Size }
 /** Order matches `nativeViewOpen`. */
 enum class MediaFilter { All, Photos, Videos }
 
+/** A folder by its path relative to the volume. The root of the volume has an empty path. */
+data class FolderRef(val volume: String, val path: String) : Serializable {
+    val name: String get() = path.substringAfterLast('/')
+}
+
+/** Without a [folder], everything is shown. */
 data class LibraryQuery(
     val sortBy: SortBy = SortBy.Taken,
     val descending: Boolean = true,
     val filter: MediaFilter = MediaFilter.All,
+    val folder: FolderRef? = null,
     val zone: ZoneId = ZoneId.systemDefault(),
 )
 
@@ -96,6 +104,8 @@ class LibraryView private constructor(private val handle: Long) : AutoCloseable 
                 query.sortBy.ordinal,
                 query.descending,
                 query.filter.ordinal,
+                query.folder?.volume?.encodeToByteArray(),
+                query.folder?.path?.encodeToByteArray(),
                 zoneOffsets(query.zone),
             ),
         )

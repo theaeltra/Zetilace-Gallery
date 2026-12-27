@@ -2,7 +2,7 @@ package com.zetilace.gallery.core
 
 import java.nio.ByteBuffer
 
-/** Raw functions of `libzetilace.so`. Use [MediaLibrary], [LibrarySync] and [LibraryView] instead. */
+/** Raw functions of `libzetilace.so`. Use [MediaLibrary], [LibrarySync], [LibraryView] and [FileOps] instead. */
 internal object NativeCore {
     /** Loads the native library. Throws [UnsatisfiedLinkError] if the APK has none for this device. */
     fun load() {
@@ -17,6 +17,8 @@ internal object NativeCore {
     @JvmStatic external fun nativeMissingIds(library: Long, volume: ByteArray, ids: LongArray): LongArray
     @JvmStatic external fun nativeStaleIds(library: Long, volume: ByteArray, stamps: LongArray): LongArray
     @JvmStatic external fun nativeLibrarySave(library: Long)
+    @JvmStatic external fun nativeAlbums(library: Long): ByteArray
+    @JvmStatic external fun nativePaths(library: Long, volume: ByteArray, ids: LongArray): ByteArray
 
     @JvmStatic external fun nativeSyncBegin(): Long
     @JvmStatic external fun nativeSyncVolume(sync: Long, name: ByteArray, root: ByteArray): Int
@@ -37,6 +39,8 @@ internal object NativeCore {
         sortBy: Int,
         descending: Boolean,
         filter: Int,
+        volume: ByteArray?,
+        folder: ByteArray?,
         zone: LongArray,
     ): Long
     @JvmStatic external fun nativeViewSize(view: Long): Int
@@ -46,4 +50,17 @@ internal object NativeCore {
     @JvmStatic external fun nativeViewVolumes(view: Long): ByteArray
     @JvmStatic external fun nativeViewPath(view: Long, index: Int): ByteArray
     @JvmStatic external fun nativeViewClose(view: Long)
+
+    @JvmStatic external fun nativeProgressOpen(): Long
+    @JvmStatic external fun nativeProgressState(progress: Long): LongArray
+    @JvmStatic external fun nativeProgressCancel(progress: Long)
+    @JvmStatic external fun nativeProgressClose(progress: Long)
+
+    @JvmStatic external fun nativeJobCheck(job: ByteArray): LongArray
+    @JvmStatic external fun nativeJobRun(progress: Long, job: ByteArray, journal: ByteArray): ByteArray
+    @JvmStatic external fun nativeRecover(journal: ByteArray, roots: ByteArray): ByteArray
+    @JvmStatic external fun nativeFolderCreate(parent: ByteArray, name: ByteArray): ByteArray
+    @JvmStatic external fun nativeFolderRename(folder: ByteArray, name: ByteArray): ByteArray
+    @JvmStatic external fun nativeIsFolderName(name: ByteArray): Boolean
+    @JvmStatic external fun nativeFreeSpace(folder: ByteArray): Long
 }

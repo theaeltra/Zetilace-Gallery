@@ -1,6 +1,8 @@
 package com.zetilace.gallery.core
 
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /** The media index. It lives as long as the process. Blocking, so keep it off the main thread. */
 internal class MediaLibrary(cache: File) {
@@ -25,6 +27,15 @@ internal class MediaLibrary(cache: File) {
     fun sync(): LibrarySync = LibrarySync(handle)
 
     fun view(query: LibraryQuery): LibraryView = LibraryView.open(handle, query)
+
+    fun albums(): AlbumList = readAlbums(NativeCore.nativeAlbums(handle))
+
+    /** Absolute paths, with null for unknown items. */
+    fun paths(volume: String, ids: LongArray): List<String?> {
+        val data = ByteBuffer.wrap(NativeCore.nativePaths(handle, volume.encodeToByteArray(), ids))
+        data.order(ByteOrder.LITTLE_ENDIAN)
+        return List(ids.size) { data.readText().ifEmpty { null } }
+    }
 
     fun save() = NativeCore.nativeLibrarySave(handle)
 }
