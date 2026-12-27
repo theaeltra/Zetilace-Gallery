@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Zetilace Gallery</string>
+    <string name="core_loading">Preparing the gallery…</string>
+    <string name="core_ready">Core %1$s ready</string>
+    <string name="core_failed">This APK does not match your device. Install the universal APK instead.</string>
+</resources>

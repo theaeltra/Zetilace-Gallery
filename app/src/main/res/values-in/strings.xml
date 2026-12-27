@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Zetilace Gallery</string>
+    <string name="core_loading">Menyiapkan galeri…</string>
+    <string name="core_ready">Inti %1$s siap</string>
+    <string name="core_failed">APK ini tidak cocok dengan HP kamu. Pasang APK universal sebagai gantinya.</string>
+</resources>
