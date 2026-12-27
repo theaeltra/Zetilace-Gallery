@@ -1051,15 +1051,21 @@ fn the_trash_works_on_cards() {
     assert_eq!(fs::read_to_string(&files[0]).unwrap(), "from/DCIM/a.jpg");
     assert_eq!(list_trash(&roots), []);
 
-    // The empty folder is used again, with a new record.
+    // The empty folder is used again, with a new name and record.
     let second = done(move_to_trash(&trash, &files, now + 1, &progress).unwrap());
-    assert_eq!(second, first);
+    assert_ne!(second, first);
+    let bin = fs::read_dir(place.path("from/.zetilace-trash")).unwrap();
+    let dirs = bin.filter(|entry| entry.as_ref().unwrap().path().is_dir());
+    assert_eq!(dirs.count(), 1);
     assert_eq!(list_trash(&roots)[0].deleted_ms, now + 1);
     assert_eq!(
         done(delete_trashed(&trash, &second[..1], &progress)),
         second[..1]
     );
-    assert_eq!(clean_trash(&trash, now + 31 * 24 * 60 * 60 * 1000), 1);
+    let week = 7 * 24 * 60 * 60 * 1000;
+    let ages = place.path("ages");
+    let cleaned = (0..6).map(|weeks| clean_trash(&trash, now + 1 + weeks * week, &ages));
+    assert_eq!(cleaned.sum::<usize>(), 1);
     assert_eq!(list_trash(&roots), []);
     assert!(!files[0].exists() && !files[1].exists());
 }

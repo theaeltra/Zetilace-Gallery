@@ -87,10 +87,14 @@ internal object FileOps {
     /** Newest first. */
     fun listTrash(roots: List<String>): List<TrashedFile> = readTrash(NativeCore.nativeTrashList(lines(roots)))
 
-    /** Deletes what has been in the trash for [TRASH_DAYS]. Returns the number of files. */
-    fun cleanTrash(journal: File, roots: List<String>, cards: CardFiles): Int = NativeCore.nativeTrashClean(
+    /**
+     * Deletes what has been in the trash for [TRASH_DAYS]. The file [ages] remembers how long the app has known it, in
+     * case the clock is wrong. Returns the number of files.
+     */
+    fun cleanTrash(journal: File, ages: File, roots: List<String>, cards: CardFiles): Int = NativeCore.nativeTrashClean(
         System.currentTimeMillis(),
         journal.path.encodeToByteArray(),
+        ages.path.encodeToByteArray(),
         lines(roots),
         cards,
         lines(cards.roots),

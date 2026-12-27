@@ -13,7 +13,8 @@ work="$(mktemp -d)"
 # shellcheck source=scripts/ci/device.sh
 source "$(dirname "$0")/device.sh"
 
-sums() { adb shell "cd '$1' && sha256sum *" | tr -d '\r' | sort; }
+# The folder may have wildcards.
+sums() { adb shell "cd $1 && sha256sum *" | tr -d '\r' | sort; }
 
 local_sums() { (cd "$work/media" && sha256sum -- * | sort); }
 
@@ -182,6 +183,36 @@ done
 expect_files "$card/Pictures/Renamed" "$changed" "after renaming the folder"
 open_albums
 scroll_to "Renamed, 5 items"
+check_alive
+
+echo "== Trash on the card"
+delete_renamed() {
+    open_albums
+    scroll_to "Renamed, 5 items"
+    tap_text "Renamed, 5 items"
+    tap_text "Select"
+    tap_text "Select all"
+    tap_text "Delete"
+    wait_for_text "5 items moved to the trash"
+    expect_empty "$card/Pictures/Renamed"
+    expect_files "$card/.zetilace-trash/*-*" "$changed" "in the trash of the card"
+}
+delete_renamed
+tap_node "Undo"
+wait_for_text "5 items restored"
+expect_files "$card/Pictures/Renamed" "$changed" "after undoing on the card"
+delete_renamed
+open_albums
+# Fails if MediaStore followed the files into the trash.
+scroll_to "Renamed, 0 items"
+open_albums
+tap_text "More options"
+tap_text "Trash"
+screenshot trash
+tap_text "Select all"
+tap_text "Restore"
+wait_for_text "5 items restored"
+expect_files "$card/Pictures/Renamed" "$changed" "after restoring on the card"
 check_alive
 
 echo "== Card removed while copying"

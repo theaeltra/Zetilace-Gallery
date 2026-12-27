@@ -202,20 +202,21 @@ pub extern "system" fn Java_com_zetilace_gallery_core_NativeCore_nativeTrashClea
     _class: JClass<'local>,
     now_ms: jlong,
     journal: JByteArray<'local>,
+    ages: JByteArray<'local>,
     roots: JByteArray<'local>,
     files: JObject<'local>,
     cards: JByteArray<'local>,
 ) -> jint {
     env.with_env(|env| -> Result<_> {
         let (journal, roots) = (path(env, &journal)?, folders(env, &roots)?);
-        let cards = text(env, &cards)?;
+        let (ages, cards) = (path(env, &ages)?, text(env, &cards)?);
         let trash = Trash {
             roots: &roots,
             atomic_rename: false,
             journals: &journal,
             documents: &CardFiles::new(env, &files, &cards),
         };
-        Ok(ops::clean_trash(&trash, now_ms) as jint)
+        Ok(ops::clean_trash(&trash, now_ms, &ages) as jint)
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }

@@ -146,7 +146,7 @@ class FilesViewModel(
     fun delete(files: List<TrashedFile>) {
         dismiss()
         preparation = viewModelScope.launch {
-            change(FileWork(JobKind.Delete, files.map { FileItem(source = it.path, target = "") }))
+            change(FileWork(JobKind.Delete, files.map(::restoreItem)))
         }
     }
 

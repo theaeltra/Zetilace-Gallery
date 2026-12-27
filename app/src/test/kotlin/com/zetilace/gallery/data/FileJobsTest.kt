@@ -57,13 +57,23 @@ class FileJobsTest {
     @Test
     fun `files that were replaced or got another name do not make their target a favorite`() {
         val renamed = listOf(FileOutcome.Done("/storage/emulated/0/Pictures/a (1).jpg"), FileOutcome.Done(b.target))
-        val expected = setOf(a.target, b.target)
+        val expected = listOf(a.target, b.target)
         val move = FileJob(FileAction.Move, listOf(a, b))
         assertEquals(listOf(a.target), wrongFavorites(move, renamed, expected))
-        assertEquals(emptyList<String>(), wrongFavorites(move, renamed, emptySet()))
+        assertEquals(emptyList<String>(), wrongFavorites(move, renamed, emptyList()))
         val replacing = FileJob(FileAction.Copy, listOf(a.copy(conflict = ConflictChoice.Replace), b))
         val done = listOf(FileOutcome.Done(a.target), FileOutcome.Skipped)
-        assertEquals(listOf(a.target), wrongFavorites(replacing, done, emptySet()))
+        assertEquals(listOf(a.target), wrongFavorites(replacing, done, emptyList()))
+    }
+
+    @Test
+    fun `files are expected at the first free name`() {
+        val skipped = b.copy(conflict = ConflictChoice.Skip)
+        val job = FileJob(FileAction.Move, listOf(a, skipped, FileItem("/a/x.y/noext", "/b/x.y/noext")))
+        val taken = setOf(a.target, skipped.target, "/b/x.y/noext", "/b/x.y/noext (1)")
+        val first = a.target.replace(".jpg", " (1).jpg")
+        assertEquals(listOf(first, null, "/b/x.y/noext (2)"), expectedPaths(job) { it in taken })
+        assertEquals(job.items.map { it.target }, expectedPaths(job) { false })
     }
 
     @Test
@@ -73,10 +83,10 @@ class FileJobsTest {
         val outcomes = listOf(FileOutcome.Done(trashed), FileOutcome.Failed(FailureReason.Busy, ""))
         val restore = FileWork(JobKind.Restore, listOf(FileItem(trashed, a.source)))
         assertEquals(restore, restoreOf(work, outcomes))
-        assertEquals(listOf(a.source), trashChanges(work, outcomes))
+        assertEquals(listOf(a.source, trashed), trashPaths(work, outcomes))
 
         val restored = listOf(FileOutcome.Done("/storage/emulated/0/DCIM/a (1).jpg"))
-        assertEquals(listOf("/storage/emulated/0/DCIM/a (1).jpg"), trashChanges(restore, restored))
+        assertEquals(listOf("/storage/emulated/0/DCIM/a (1).jpg"), trashPaths(restore, restored))
         assertNull(restoreOf(restore, restored))
 
         fun target(origin: String?) =

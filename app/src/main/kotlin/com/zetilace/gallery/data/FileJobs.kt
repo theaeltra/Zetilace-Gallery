@@ -48,8 +48,8 @@ enum class JobKind {
 }
 
 /**
- * [target] is the name of the folder for texts, if files are copied or moved. Items that go into the trash or are
- * deleted have an empty target.
+ * [target] is the name of the folder for texts, if files are copied or moved. Items that go into the trash have an
+ * empty target. For those that are deleted, it is the place they came from.
  */
 data class FileWork(val kind: JobKind, val items: List<FileItem>, val target: String? = null)
 
@@ -105,6 +105,7 @@ class FileJobs internal constructor(
     val isBusy: Boolean get() = pending.get() > 0
 
     private val journal = File(context.filesDir, "journal")
+    private val trashAges = File(context.filesDir, "trash.ages")
     private val turn = Mutex()
     private val ids = AtomicLong()
 
@@ -200,22 +201,23 @@ class FileJobs internal constructor(
             placeOf(from, volumes)?.let { old -> placeOf(to, volumes)?.let { new -> FileMove(from, old, new) } }
         }
         var scan: File? = null
-        var expected = emptyList<Pair<String, String>>()
+        var expected = emptyList<String?>()
         val outcomes = if (started == round.get()) {
             scan = scans.open(
                 removed = if (isMove) job.items.map { it.source } else emptyList(),
                 added = job.items.map { it.target },
             )
             if (isMove) {
-                expected = job.items.map { it.source to it.target }.filterNot { (_, to) -> File(to).exists() }
-                media.filesMove(moves(expected))
+                expected = expectedPaths(job) { File(it).exists() }
+                val pairs = job.items.zip(expected) { item, to -> to?.let { item.source to it } }
+                media.filesMove(moves(pairs.filterNotNull()))
             }
             execute(work, started) { FileOps.run(job, it, journal, cards) }
         } else {
             cancelled(work)
         }
         val moved = moves(movedFiles(job, outcomes))
-        val wrong = wrongFavorites(job, outcomes, expected.mapTo(HashSet()) { (_, to) -> to })
+        val wrong = wrongFavorites(job, outcomes, expected)
         media.filesForget(wrong.mapNotNull { placeOf(it, volumes) })
         media.filesMove(moved)
         val undo = if (work.kind == JobKind.Move) undoOf(job, outcomes, volumes.map { it.root }) else null
@@ -238,8 +240,17 @@ class FileJobs internal constructor(
             cancelled(work)
         }
         _trashChanges.update { it + 1 }
+        if (action == TrashAction.Delete) {
+            forgetFavorites(work.items.zip(outcomes).filter { it.second is FileOutcome.Done }.map { it.first.target })
+        }
         report(work, outcomes, restoreOf(work, outcomes))
-        return Finished(scan, trashChanges(work, outcomes), emptyList())
+        return Finished(scan, trashPaths(work, outcomes), emptyList())
+    }
+
+    /** A new file is not a favorite just because it takes the place of a deleted one. */
+    private suspend fun forgetFavorites(paths: List<String>) {
+        val volumes = mediaVolumes(context)
+        media.filesForget(paths.filterNot { File(it).exists() }.mapNotNull { placeOf(it, volumes) })
     }
 
     private fun report(work: FileWork, outcomes: List<FileOutcome>, undo: FileWork?) {
@@ -290,14 +301,19 @@ class FileJobs internal constructor(
     private fun roots() = mediaVolumes(context).map { it.root }
 
     /** Holds [turn]. */
-    private fun cleanTrash() {
-        val count = try {
-            FileOps.cleanTrash(journal, roots(), cards)
+    private suspend fun cleanTrash() {
+        val roots = roots()
+        val deleted = try {
+            val before = FileOps.listTrash(roots)
+            val count = FileOps.cleanTrash(journal, trashAges, roots, cards)
+            val left = if (count > 0) FileOps.listTrash(roots).mapTo(HashSet()) { it.path } else return
+            before.filter { it.path !in left }
         } catch (e: RuntimeException) {
             Log.w(TAG, "Could not clean up the trash", e)
-            0
+            return
         }
-        if (count > 0) _trashChanges.update { it + 1 }
+        _trashChanges.update { it + 1 }
+        forgetFavorites(deleted.map { restoreItem(it).target })
     }
 
     /** Holds [turn]. Repeated before every job, because what is left on a removed card has to wait for its return. */
@@ -347,15 +363,36 @@ internal fun movedFiles(job: FileJob, outcomes: List<FileOutcome>): List<Pair<St
         (outcome as? FileOutcome.Done)?.let { item.source to it.path }
     }
 
+/** Where each file will most likely be after a move. Null if it may replace another file or is skipped. */
+internal fun expectedPaths(job: FileJob, exists: (path: String) -> Boolean): List<String?> = job.items.map { item ->
+    when {
+        !exists(item.target) -> item.target
+        item.conflict != ConflictChoice.KeepBoth -> null
+        else -> generateSequence(1) { it + 1 }.map { numbered(item.target, it) }.first { !exists(it) }
+    }
+}
+
+/** Like `numbered` in `ops/name.rs`, apart from very long names. */
+private fun numbered(path: String, number: Int): String {
+    val dot = path.lastIndexOf('.')
+    val end = if (dot > path.lastIndexOf('/') + 1) dot else path.length
+    return "${path.substring(0, end)} ($number)${path.substring(end)}"
+}
+
 /**
  * Paths that may be marked because of another file: replaced ones, and those in [expected], which were marked before
  * the job, if the file did not get there.
  */
-internal fun wrongFavorites(job: FileJob, outcomes: List<FileOutcome>, expected: Set<String>): List<String> =
-    job.items.zip(outcomes).mapNotNull { (item, outcome) ->
-        val isThere = outcome is FileOutcome.Done && outcome.path == item.target
-        val isReplaced = isThere && item.conflict == ConflictChoice.Replace
-        item.target.takeIf { isReplaced || (!isThere && it in expected) }
+internal fun wrongFavorites(job: FileJob, outcomes: List<FileOutcome>, expected: List<String?>): List<String> =
+    job.items.zip(outcomes).withIndex().mapNotNull { (at, result) ->
+        val (item, outcome) = result
+        val path = (outcome as? FileOutcome.Done)?.path
+        val marked = expected.getOrNull(at)
+        when {
+            marked != null && marked != path -> marked
+            path == item.target && item.conflict == ConflictChoice.Replace -> path
+            else -> null
+        }
     }
 
 /** Null unless every file was moved within one volume and nothing was replaced. */
@@ -393,20 +430,25 @@ internal fun restoreOf(work: FileWork, outcomes: List<FileOutcome>): FileWork? {
     return if (gone.isEmpty()) null else FileWork(JobKind.Restore, gone)
 }
 
-/** Like [changedPaths]. What is in the trash does not concern MediaStore. */
-internal fun trashChanges(work: FileWork, outcomes: List<FileOutcome>): List<String> =
-    work.items.zip(outcomes).mapNotNull { (item, outcome) ->
+/**
+ * Like [changedPaths]. The new place in the trash is included, because MediaStore may have followed the file there
+ * before Android 10.
+ */
+internal fun trashPaths(work: FileWork, outcomes: List<FileOutcome>): List<String> =
+    work.items.zip(outcomes).flatMap { (item, outcome) ->
         when (work.kind) {
-            JobKind.Trash -> item.source.takeIf {
-                outcome is FileOutcome.Done ||
-                    (outcome is FileOutcome.Failed && outcome.reason == FailureReason.SourceMissing)
+            JobKind.Trash -> when (outcome) {
+                is FileOutcome.Done -> listOf(item.source, outcome.path)
+                is FileOutcome.Failed ->
+                    if (outcome.reason == FailureReason.SourceMissing) listOf(item.source) else emptyList()
+                else -> emptyList()
             }
             JobKind.Restore -> when (outcome) {
-                is FileOutcome.Done -> outcome.path
-                is FileOutcome.CopiedOnly -> outcome.path
-                else -> null
+                is FileOutcome.Done -> listOf(outcome.path)
+                is FileOutcome.CopiedOnly -> listOf(outcome.path)
+                else -> emptyList()
             }
-            else -> null
+            else -> emptyList()
         }
     }
 
@@ -421,4 +463,5 @@ internal fun restoreItem(file: TrashedFile): FileItem {
     return FileItem(source = file.path, target = "$folder/${file.name}")
 }
 
-private const val TRASH_FOLDER = ".zetilace-trash"
+/** At the root of every volume. Matches `ops/trash.rs`. */
+internal const val TRASH_FOLDER = ".zetilace-trash"

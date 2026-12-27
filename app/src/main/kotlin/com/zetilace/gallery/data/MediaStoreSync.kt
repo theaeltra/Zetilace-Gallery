@@ -176,7 +176,8 @@ internal class MediaStoreSync(private val context: Context, private val library:
         limit: Int? = null,
         read: (Cursor) -> T,
     ): T {
-        val conditions = mutableListOf(IS_MEDIA)
+        // On some versions, MediaStore follows files into the trash of the app.
+        val conditions = mutableListOf(IS_MEDIA, "${FileColumns.DATA} NOT LIKE '%/$TRASH_FOLDER/%'")
         var args: Array<String>? = null
         if (Build.VERSION.SDK_INT >= 29) conditions += "${FileColumns.IS_PENDING} = 0"
         if (Build.VERSION.SDK_INT >= 30) conditions += "${FileColumns.IS_TRASHED} = 0"

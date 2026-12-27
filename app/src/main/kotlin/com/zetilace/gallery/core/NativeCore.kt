@@ -125,6 +125,7 @@ internal object NativeCore {
     @JvmStatic external fun nativeTrashClean(
         nowMs: Long,
         journal: ByteArray,
+        ages: ByteArray,
         roots: ByteArray,
         files: CardFiles?,
         cards: ByteArray,

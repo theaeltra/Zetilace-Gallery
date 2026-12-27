@@ -18,6 +18,7 @@ use super::documents::{create_file, remove_file};
 use super::{Action, Conflict, Documents, Failure, Item, Job, Outcome, Progress, Reason, run};
 use crate::bytes::Reader;
 use crate::container::{Format, put_str};
+use crate::error;
 use crate::model::{Kind, NO_DATE};
 use crate::scan::media_kind;
 
@@ -27,7 +28,14 @@ const FORMAT: Format = Format {
     magic: *b"ZGTR",
     version: 1,
 };
-const KEPT_MS: i64 = 30 * 24 * 60 * 60 * 1000;
+const AGES: Format = Format {
+    magic: *b"ZGTA",
+    version: 1,
+};
+const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+const KEPT_MS: i64 = 30 * DAY_MS;
+/// The most that counts between two cleanups. A clock that jumps ahead gains no more than this.
+const MAX_STEP_MS: i64 = 7 * DAY_MS;
 /// 2026-01-01, before the first release. An earlier date means that the clock was wrong.
 const EARLIEST_MS: i64 = 1_767_225_600_000;
 /// Where files go if their record is lost.
@@ -91,6 +99,47 @@ impl Record {
 
     fn is_expired(&self, now_ms: i64) -> bool {
         self.date() != NO_DATE && now_ms.saturating_sub(self.deleted_ms) >= KEPT_MS
+    }
+}
+
+/// How long the app has known each deletion, by its folder and date. The clock may be wrong when
+/// files are deleted or later, and trusting it alone would then empty the trash too early.
+#[derive(Default)]
+struct Ages {
+    /// Date of the last cleanup.
+    last_ms: Option<i64>,
+    ages: HashMap<(String, i64), i64>,
+}
+
+impl Ages {
+    /// Starts from zero if the file cannot be read, which only keeps files longer.
+    fn load(path: &Path) -> Self {
+        let read = || {
+            let data = Format::read(path).ok()??;
+            Self::decode(AGES.payload(&data).ok()?)
+        };
+        read().unwrap_or_default()
+    }
+
+    fn decode(payload: &[u8]) -> Option<Self> {
+        let mut reader = Reader::new(payload);
+        let last_ms = Some(reader.i64()?);
+        let mut ages = HashMap::new();
+        while !reader.is_empty() {
+            let dir = reader.str()?.to_owned();
+            ages.insert((dir, reader.i64()?), reader.i64()?);
+        }
+        Some(Self { last_ms, ages })
+    }
+
+    fn save(&self, path: &Path) -> error::Result<()> {
+        let mut payload = self.last_ms.unwrap_or_default().to_le_bytes().to_vec();
+        for ((dir, deleted_ms), age) in &self.ages {
+            put_str(&mut payload, dir)?;
+            payload.extend(deleted_ms.to_le_bytes());
+            payload.extend(age.to_le_bytes());
+        }
+        AGES.save(path, &payload)
     }
 }
 
@@ -209,19 +258,47 @@ pub fn list_trash(roots: &[PathBuf]) -> Vec<Trashed> {
     found
 }
 
-/// Deletes what has been in the trash for 30 days, and folders that are no longer needed. Returns
-/// the number of deleted files.
-pub fn clean_trash(trash: &Trash, now_ms: i64) -> usize {
+/// Deletes what has been in the trash for 30 days, and folders that are no longer needed. That time
+/// has to pass by the clock and between calls of this function, which are noted in the file `ages`.
+/// Returns the number of deleted files.
+pub fn clean_trash(trash: &Trash, now_ms: i64, ages: &Path) -> usize {
     let _busy = lock();
-    let mut count = 0;
+    let mut known = Ages::load(ages);
+    let passed = known.last_ms.map_or(0, |last_ms| {
+        now_ms.saturating_sub(last_ms).clamp(0, MAX_STEP_MS)
+    });
+    let mut now_known = Ages {
+        last_ms: Some(now_ms),
+        ..Ages::default()
+    };
+    let mut expired = Vec::new();
     for dir in trash.roots.iter().flat_map(|root| dirs_in(root)) {
-        if Record::read(&dir).is_some_and(|record| record.is_expired(now_ms)) {
-            let files = files_in(&dir);
-            count += files
-                .iter()
-                .filter(|(path, _)| trash.delete(path).is_ok())
-                .count();
+        trash.tidy(&dir);
+        let Some(record) = Record::read(&dir) else {
+            continue;
+        };
+        let key = (dir.to_string_lossy().into_owned(), record.deleted_ms);
+        let age = known.ages.remove(&key).map_or(0, |age| age + passed);
+        now_known.ages.insert(key, age);
+        if age >= KEPT_MS && record.is_expired(now_ms) {
+            expired.push(dir);
         }
+    }
+    // Volumes that are not mounted keep the ages of their files.
+    let gone = known.ages.into_iter();
+    now_known
+        .ages
+        .extend(gone.filter(|((dir, _), _)| trash.root_of(Path::new(dir)).is_none()));
+    if now_known.save(ages).is_err() {
+        return 0;
+    }
+    let mut count = 0;
+    for dir in expired {
+        let files = files_in(&dir);
+        count += files
+            .iter()
+            .filter(|(path, _)| trash.delete(path).is_ok())
+            .count();
         trash.tidy(&dir);
     }
     count
@@ -252,18 +329,23 @@ impl Trash<'_> {
     }
 
     fn free_dir(&self, root: &Path, bin: &Path, now_ms: i64) -> Result<PathBuf, Failure> {
-        // Folders on such a card cannot be deleted, so they are used again.
-        if self.documents.covers(bin)
-            && let Some(dir) = dirs_in(root).into_iter().find(|dir| is_empty(dir))
-        {
-            return Ok(dir);
+        // Folders on such a card cannot be deleted, so they are used again. They get a new name,
+        // because the old paths may still be on their way to be deleted.
+        let mut empty = None;
+        if self.documents.covers(bin) {
+            empty = dirs_in(root).into_iter().find(|dir| is_empty(dir));
         }
         let mut number = 0;
         loop {
             let dir = bin.join(format!("{now_ms}-{number}"));
-            match self.create_folder(&dir) {
+            let made = match &empty {
+                Some(empty) => self.documents.rename(empty, &dir),
+                None => self.create_folder(&dir),
+            };
+            match made {
                 Ok(()) => return Ok(dir),
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => number += 1,
+                Err(_) if empty.is_some() => empty = None,
                 Err(error) => return Err(Failure::target(error)),
             }
         }
@@ -292,10 +374,12 @@ impl Trash<'_> {
 
     fn create_folder(&self, path: &Path) -> io::Result<()> {
         if self.documents.covers(path) {
-            self.documents.create_folder(path)
+            self.documents.create_folder(path)?;
         } else {
-            fs::create_dir(path)
+            fs::create_dir(path)?;
         }
+        // Files must not get there before the folder itself is safe.
+        path.parent().map_or(Ok(()), sync_folder)
     }
 
     /// The volume, folder and name of a file in the trash. Everything else is refused.
@@ -472,6 +556,10 @@ mod tests {
             delete_trashed(&self.trash(), files, &Progress::default())
         }
 
+        fn clean(&self, now_ms: i64) -> usize {
+            clean_trash(&self.trash(), now_ms, &self.base.join("ages"))
+        }
+
         fn list(&self) -> Vec<Trashed> {
             list_trash(&self.roots)
         }
@@ -579,7 +667,9 @@ mod tests {
             }
             let list = phone.list();
             assert_eq!((&list[0].origin, list[0].deleted_ms), (&None, NO_DATE));
-            assert_eq!(clean_trash(&phone.trash(), i64::MAX), 0);
+            for day in 0..100 {
+                assert_eq!(phone.clean(NOW + day * DAY_MS), 0);
+            }
             let restored = done(phone.restore(&trashed));
             assert_eq!(
                 restored,
@@ -591,13 +681,14 @@ mod tests {
     #[test]
     fn only_old_files_are_cleaned() {
         let phone = Phone::new("clean");
-        let clean = |now_ms| clean_trash(&phone.trash(), now_ms);
         phone.put(&[phone.write("phone/DCIM/old.jpg")], NOW);
         phone.put(&[phone.write("card/new.jpg")], NOW + 1);
         phone.put(&[phone.write("phone/DCIM/wrong clock.jpg")], 1_000);
-        assert_eq!(clean(NOW + KEPT_MS - 1), 0);
-        assert_eq!(clean(0), 0);
-        assert_eq!(clean(NOW + KEPT_MS), 1);
+        for day in 0..30 {
+            assert_eq!(phone.clean(NOW + day * DAY_MS), 0);
+        }
+        assert_eq!(phone.clean(NOW + KEPT_MS - 1), 0);
+        assert_eq!(phone.clean(NOW + KEPT_MS), 1);
         let names: Vec<_> = phone
             .list()
             .iter()
@@ -605,6 +696,47 @@ mod tests {
             .collect();
         assert_eq!(names, ["new.jpg", "wrong clock.jpg"]);
         assert_eq!(phone.dirs(), 2);
+    }
+
+    #[test]
+    fn a_wrong_clock_does_not_empty_the_trash() {
+        let phone = Phone::new("clock");
+        let year = NOW + 365 * DAY_MS;
+        phone.put(&[phone.write("phone/DCIM/a.jpg")], NOW);
+        // Ahead for a while, and back again.
+        for now_ms in [NOW, year, year + DAY_MS, NOW + DAY_MS, 0, NOW] {
+            assert_eq!(phone.clean(now_ms), 0);
+        }
+        // Behind when a file is deleted.
+        phone.put(&[phone.write("card/b.jpg")], NOW);
+        for now_ms in [NOW, year, year + DAY_MS] {
+            assert_eq!(phone.clean(now_ms), 0);
+        }
+        assert_eq!(phone.list().len(), 2);
+        let cleaned: usize = (2..=30).map(|day| phone.clean(year + day * DAY_MS)).sum();
+        assert_eq!(cleaned, 2);
+    }
+
+    #[test]
+    fn nothing_is_cleaned_if_ages_cannot_be_saved() {
+        let phone = Phone::new("ages");
+        phone.put(&[phone.write("phone/DCIM/a.jpg")], NOW);
+        fs::create_dir(phone.base.join("ages")).unwrap();
+        for day in 0..100 {
+            assert_eq!(phone.clean(NOW + day * DAY_MS), 0);
+        }
+    }
+
+    #[test]
+    fn a_card_that_is_away_keeps_the_ages_of_its_files() {
+        let mut phone = Phone::new("away");
+        phone.put(&[phone.write("card/a.jpg")], NOW);
+        let cleaned: usize = (0..20).map(|day| phone.clean(NOW + day * DAY_MS)).sum();
+        let card = phone.roots.pop().unwrap();
+        assert_eq!(cleaned + phone.clean(NOW + 20 * DAY_MS), 0);
+        phone.roots.push(card);
+        let cleaned: usize = (21..=31).map(|day| phone.clean(NOW + day * DAY_MS)).sum();
+        assert_eq!(cleaned, 1);
     }
 
     #[test]
