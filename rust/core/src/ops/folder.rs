@@ -1,0 +1,33 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use super::disk::{identity, look};
+use super::{Failure, Reason, check_name};
+
+pub fn create_folder(parent: &Path, name: &str) -> Result<PathBuf, Failure> {
+    check_name(name)?;
+    let path = parent.join(name);
+    fs::create_dir(&path).map_err(Failure::target)?;
+    Ok(path)
+}
+
+/// Renames a folder within its parent. Renaming can never replace a folder that has content, so
+/// checking the name first is enough.
+pub fn rename_folder(path: &Path, name: &str) -> Result<PathBuf, Failure> {
+    check_name(name)?;
+    let folder = fs::symlink_metadata(path).map_err(Failure::source)?;
+    if !folder.is_dir() {
+        return Err(Failure::new(Reason::SourceMissing, "not a folder"));
+    }
+    let target = path.with_file_name(name);
+    match look(&target).map_err(Failure::target)? {
+        // On a case-insensitive card this is the folder itself, spelled differently.
+        Some(found) if identity(&found) != identity(&folder) => {
+            Err(Failure::new(Reason::NameTaken, "folder exists"))
+        }
+        _ => {
+            fs::rename(path, &target).map_err(Failure::target)?;
+            Ok(target)
+        }
+    }
+}

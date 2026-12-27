@@ -8,6 +8,7 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 
 use crate::bytes::Reader;
+use crate::checksum::checksum;
 use crate::error::{IndexError, Result};
 use crate::model::Kind;
 use crate::snapshot::{Folder, Snapshot, Volume};
@@ -214,20 +215,6 @@ fn put_str(out: &mut Vec<u8>, value: &str) -> Result<()> {
     out.extend(len.to_le_bytes());
     out.extend(value.as_bytes());
     Ok(())
-}
-
-/// Detects any change inside a single 8-byte word, and practically all others.
-fn checksum(data: &[u8]) -> u64 {
-    const PRIME: u64 = 0x0000_0100_0000_01b3;
-    let mix = |hash: u64, word: u64| (hash ^ word).wrapping_mul(PRIME).rotate_left(29);
-    let (words, rest) = data.as_chunks::<8>();
-    let mut hash = words.iter().fold(0xcbf2_9ce4_8422_2325, |hash, word| {
-        mix(hash, u64::from_le_bytes(*word))
-    });
-    let mut tail = [0; 8];
-    tail[..rest.len()].copy_from_slice(rest);
-    hash = mix(hash, u64::from_le_bytes(tail));
-    mix(hash, data.len() as u64)
 }
 
 #[cfg(test)]

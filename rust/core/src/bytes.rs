@@ -46,7 +46,12 @@ impl<'a> Reader<'a> {
 
     /// UTF-8 string prefixed with a `u16` length.
     pub fn str(&mut self) -> Option<&'a str> {
+        std::str::from_utf8(self.short()?).ok()
+    }
+
+    /// Bytes prefixed with a `u16` length.
+    pub fn short(&mut self) -> Option<&'a [u8]> {
         let len = self.u16()?;
-        std::str::from_utf8(self.take(len.into())?).ok()
+        self.take(len.into())
     }
 }

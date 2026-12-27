@@ -2,11 +2,13 @@
 
 mod batch;
 mod bytes;
+mod checksum;
 mod error;
 mod format;
 mod library;
 mod model;
 mod natural;
+pub mod ops;
 mod snapshot;
 mod sync;
 #[doc(hidden)]

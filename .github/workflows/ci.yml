@@ -33,6 +33,8 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
+      # Writes files over 4 GB, too much for a phone.
+      - run: cargo test --release --locked -p zg-core -- --ignored
 
   build:
     runs-on: ubuntu-24.04

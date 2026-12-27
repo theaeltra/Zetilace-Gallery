@@ -119,4 +119,4 @@ Alasan tidak memakai `LazyVerticalGrid` dengan span: melompat jauh pada puluhan 
 
 ## Operasi file
 
-Rust menjalankan pekerjaan di thread sendiri dengan jurnal di `filesDir/journal/`. Aturan keselamatan lengkap ada di skill `android-storage`. Kotlin menjalankannya di dalam foreground service dan memberi tahu MediaStore setelahnya.
+Kotlin memanggil Rust dari thread I/O dan menunggu sampai pekerjaan selesai. Kemajuan dibaca dan pembatalan dikirim lewat handle terpisah. Jurnalnya ada di `filesDir/journal/`. Aturan keselamatan lengkap ada di skill `android-storage`. Kotlin menjalankannya di dalam foreground service dan memberi tahu MediaStore setelahnya.
