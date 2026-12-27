@@ -238,7 +238,7 @@
     <string name="settings_source">Kode sumber</string>
     <string name="settings_no_browser">Tidak ada aplikasi di perangkat ini yang bisa membuka halaman web.</string>
     <string name="settings_version">Versi %1$s, build %2$d, inti %3$s</string>
-    <string name="settings_libraries">Dibuat dengan Jetpack Compose, Media3, dan Coil, dengan Lisensi Apache 2.0.</string>
+    <string name="settings_libraries">Dibuat dengan Jetpack Compose, Media3, Coil, dan libsu, dengan Lisensi Apache 2.0.</string>
 
     <string name="edit_title">Edit</string>
     <string name="edit_close">Tutup editor</string>
@@ -264,4 +264,14 @@
     <string name="edit_discard_text">Foto aslinya tetap seperti semula.</string>
     <string name="edit_discard">Buang</string>
     <string name="edit_keep">Lanjut mengedit</string>
+
+    <string name="root_title">Akses root</string>
+    <string name="root_note">Hanya untuk perangkat yang di-root. Menampilkan media di folder terkunci milik aplikasi, supaya bisa kamu lihat dan salin. Isinya tidak diubah.</string>
+    <string name="root_switch">Buka folder terkunci</string>
+    <string name="root_refused">Akses root tidak diberikan, jadi folder terkunci tetap tertutup. Fitur lain berjalan seperti biasa.</string>
+    <string name="locked_title">Folder terkunci</string>
+    <string name="locked_loading">Mencari media…</string>
+    <string name="locked_empty">Tidak ada foto atau video di folder terkunci.</string>
+    <string name="locked_reading">Membaca %1$d dari %2$d…</string>
+    <string name="locked_failed">Sebagian file tidak bisa dibaca, atau ruang kosong tidak cukup untuk membukanya.</string>
 </resources>

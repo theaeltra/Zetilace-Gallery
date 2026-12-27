@@ -24,11 +24,15 @@ import coil3.gif.AnimatedImageDecoder
 import coil3.gif.GifDecoder
 import coil3.key.Keyer
 import coil3.memory.MemoryCache
+import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.Options
 import coil3.size.Precision
+import com.zetilace.gallery.GalleryApp
 import com.zetilace.gallery.core.MediaKind
 import com.zetilace.gallery.core.TrashedFile
+import com.zetilace.gallery.root.LockedFile
+import com.zetilace.gallery.root.RootFiles
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
@@ -89,6 +93,8 @@ fun imageLoader(context: Context): ImageLoader = ImageLoader.Builder(context)
     .components {
         add(ThumbKeyer)
         add(ThumbFetcher.Factory(context.contentResolver))
+        add(LockedFileKeyer)
+        add(LockedFileFetcher.Factory(context))
         add(VideoFileKeyer)
         add(VideoFileFetcher.Factory)
         add(if (Build.VERSION.SDK_INT >= 28) AnimatedImageDecoder.Factory() else GifDecoder.Factory())
@@ -130,6 +136,40 @@ private class VideoFileFetcher(private val video: VideoFile) : Fetcher {
     object Factory : Fetcher.Factory<VideoFile> {
         override fun create(data: VideoFile, options: Options, imageLoader: ImageLoader): Fetcher =
             VideoFileFetcher(data)
+    }
+}
+
+private object LockedFileKeyer : Keyer<LockedFile> {
+    override fun key(data: LockedFile, options: Options): String = data.path
+}
+
+/** Keeps only the thumbnail, because copies of all photos would fill the storage. */
+private class LockedFileFetcher(
+    private val root: RootFiles,
+    private val file: LockedFile,
+    private val options: Options,
+    private val loader: ImageLoader,
+) : Fetcher {
+    override suspend fun fetch(): FetchResult {
+        val copy = root.fetch(file) ?: throw IOException("Could not read a locked file")
+        try {
+            val request = ImageRequest.Builder(options.context)
+                .data(copy)
+                .size(options.size)
+                .memoryCachePolicy(CachePolicy.DISABLED)
+                .build()
+            val image = loader.execute(request).image ?: throw IOException("No thumbnail")
+            return ImageFetchResult(image = image, isSampled = true, dataSource = DataSource.DISK)
+        } finally {
+            copy.parentFile?.deleteRecursively()
+        }
+    }
+
+    class Factory(private val context: Context) : Fetcher.Factory<LockedFile> {
+        override fun create(data: LockedFile, options: Options, imageLoader: ImageLoader): Fetcher {
+            val root = (context.applicationContext as GalleryApp).container.root
+            return LockedFileFetcher(root, data, options, imageLoader)
+        }
     }
 }
 

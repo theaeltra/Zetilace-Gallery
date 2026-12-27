@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -102,6 +103,8 @@ import com.zetilace.gallery.ui.library.MediaRef
 import com.zetilace.gallery.ui.library.SelectionState
 import com.zetilace.gallery.ui.library.columnOptions
 import com.zetilace.gallery.ui.library.rememberLibraryGridState
+import com.zetilace.gallery.ui.locked.LockedScreen
+import com.zetilace.gallery.ui.locked.LockedViewModel
 import com.zetilace.gallery.ui.permission.PermissionScreen
 import com.zetilace.gallery.ui.permission.rememberAccessRequester
 import com.zetilace.gallery.ui.search.SearchScreen
@@ -110,6 +113,9 @@ import com.zetilace.gallery.ui.theme.ZetilaceTheme
 import com.zetilace.gallery.ui.trash.DeleteDialog
 import com.zetilace.gallery.ui.trash.TrashScreen
 import com.zetilace.gallery.ui.trash.TrashViewModel
+import com.zetilace.gallery.ui.viewer.SingleItem
+import com.zetilace.gallery.ui.viewer.ViewerScreen
+import com.zetilace.gallery.ui.viewer.ViewerState
 import kotlinx.coroutines.launch
 
 private enum class Tab(@param:StringRes val title: Int, val icon: ImageVector) {
@@ -119,7 +125,7 @@ private enum class Tab(@param:StringRes val title: Int, val icon: ImageVector) {
 }
 
 /** Opened from the albums. */
-private enum class Page { Trash, Settings }
+private enum class Page { Trash, Settings, Locked }
 
 private val BarShape = RoundedCornerShape(28.dp)
 private val ButtonShape = RoundedCornerShape(24.dp)
@@ -130,6 +136,7 @@ fun HomeScreen(
     albums: AlbumsViewModel,
     files: FilesViewModel,
     trash: TrashViewModel,
+    locked: LockedViewModel,
     edit: EditViewModel,
     store: SettingsStore,
 ) {
@@ -199,6 +206,12 @@ fun HomeScreen(
         when {
             isSelecting -> selection.clear()
             inTrash && trash.selected.isNotEmpty() -> trash.clear()
+            page == Page.Locked && locked.isSelecting -> locked.clear()
+            page == Page.Locked && locked.opened != null -> locked.close()
+            page == Page.Locked -> {
+                locked.leave()
+                openedPage = Page.Settings
+            }
             page != null -> openedPage = null
             tab == Tab.Albums && album != null -> library.openAlbum(null)
             else -> tab = Tab.Library
@@ -209,11 +222,16 @@ fun HomeScreen(
         library.albumSelection.clear()
         library.searchSelection.clear()
         trash.clear()
+        locked.clear()
+    }
+    // Root was refused, or the app was restarted, which must not ask for root by itself.
+    if (page == Page.Locked && locked.folders == null && !locked.isLoading) {
+        SideEffect { openedPage = Page.Settings }
     }
 
     var viewed by rememberSaveable { mutableStateOf<MediaRef?>(null) }
     var isFresh by remember { mutableStateOf(false) }
-    val isViewing = viewed != null && shown is LibraryUiState.Content
+    val isViewing = viewed != null && shown is LibraryUiState.Content || locked.viewed != null
     val open = { volume: String, id: Long ->
         isFresh = true
         viewed = MediaRef(volume, id)
@@ -288,7 +306,21 @@ fun HomeScreen(
                 bottomPadding = bottomPadding,
                 onShow = { library.setHidden(it, false) },
                 onTrash = openTrash,
+                locked = locked,
+                onLocked = {
+                    locked.load()
+                    openedPage = Page.Locked
+                },
                 onBack = { openedPage = null },
+            )
+        } else if (page == Page.Locked) {
+            LockedScreen(
+                model = locked,
+                bottomPadding = bottomPadding,
+                onBack = {
+                    locked.leave()
+                    openedPage = Page.Settings
+                },
             )
         } else if (opened == null || albumGrid == null) {
             AlbumsScreen(
@@ -350,10 +382,15 @@ fun HomeScreen(
             )
         }
     }
-    val hasActions = isSelecting || inTrash && trash.selected.isNotEmpty()
+    val copiesLocked = page == Page.Locked && locked.selected.isNotEmpty() && locked.progress == null
+    val hasActions = isSelecting || copiesLocked || inTrash && trash.selected.isNotEmpty()
     val actions = @Composable {
         if (isSelecting) {
             SelectionActions(selection, pick, delete)
+        } else if (copiesLocked) {
+            ActionButton(ZetilaceIcons.Copy, R.string.action_copy, isEnabled = true) {
+                if (canChange) locked.readSelected(files::pickFiles) else requester.allowAll()
+            }
         } else {
             ActionButton(ZetilaceIcons.Restore, R.string.trash_restore, isEnabled = true) {
                 files.restore(trash.selectedFiles())
@@ -430,6 +467,17 @@ fun HomeScreen(
                     }
                     if (!hasActions) SearchButton(tab == Tab.Search) { openTab(Tab.Search) }
                 }
+            }
+        }
+        locked.viewed?.let { item ->
+            key(item) {
+                ViewerScreen(
+                    items = { SingleItem(item) },
+                    state = remember { ViewerState(PagerState { 1 }, isOpen = true) },
+                    cellOf = { null },
+                    onClosed = locked::closeViewer,
+                    autoPlay = true,
+                )
             }
         }
         val isEditing = edit.state != null

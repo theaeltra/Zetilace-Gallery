@@ -259,7 +259,7 @@
     <string name="settings_source_url" translatable="false">https://github.com/theaeltra/Zetilace-Gallery</string>
     <string name="settings_no_browser">No app on this device can open web pages.</string>
     <string name="settings_version">Version %1$s, build %2$d, core %3$s</string>
-    <string name="settings_libraries">Built with Jetpack Compose, Media3 and Coil, under the Apache License 2.0.</string>
+    <string name="settings_libraries">Built with Jetpack Compose, Media3, Coil and libsu, under the Apache License 2.0.</string>
 
     <string name="edit_title">Edit</string>
     <string name="edit_close">Close editor</string>
@@ -285,4 +285,14 @@
     <string name="edit_discard_text">The photo itself stays as it is.</string>
     <string name="edit_discard">Discard</string>
     <string name="edit_keep">Keep editing</string>
+
+    <string name="root_title">Root access</string>
+    <string name="root_note">Only for devices with root. Shows media that apps keep in their locked folders, so that you can view and copy it. Nothing in there is changed.</string>
+    <string name="root_switch">Open locked folders</string>
+    <string name="root_refused">Root access was not given, so locked folders stay closed. Everything else works as before.</string>
+    <string name="locked_title">Locked folders</string>
+    <string name="locked_loading">Looking for media…</string>
+    <string name="locked_empty">There are no photos or videos in locked folders.</string>
+    <string name="locked_reading">Reading %1$d of %2$d…</string>
+    <string name="locked_failed">Some files could not be read, or there is not enough free space to open them.</string>
 </resources>

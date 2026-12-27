@@ -30,13 +30,14 @@ import kotlinx.coroutines.withContext
 
 /** What the user is asked before files are copied or moved. */
 sealed interface FilesStep {
-    /** [media] holds item ids by volume. */
+    /** [media] holds item ids by volume, [files] paths of files that are not in the library. */
     data class Pick(
         val action: FileAction,
         val media: Map<String, LongArray>,
         val isWorking: Boolean = false,
+        val files: List<String> = emptyList(),
     ) : FilesStep {
-        val count: Int = media.values.sumOf { it.size }
+        val count: Int = media.values.sumOf { it.size } + files.size
     }
 
     /** Names that are taken in [target], one after another. [conflicts] are positions in [job]. */
@@ -81,13 +82,19 @@ class FilesViewModel(
         step = FilesStep.Pick(action, media)
     }
 
+    /** Asks where to copy [files], which are readable but not in the library. */
+    fun pickFiles(files: List<String>) {
+        dismiss()
+        step = FilesStep.Pick(FileAction.Copy, emptyMap(), files = files)
+    }
+
     /** [storage] is the name of the storage that [target] is on. */
     fun choose(target: AlbumEntry, storage: String) {
         val pick = step as? FilesStep.Pick ?: return
         if (pick.isWorking) return
         step = pick.copy(isWorking = true)
         preparation = viewModelScope.launch {
-            val paths = media.paths(pick.media)
+            val paths = pick.files.ifEmpty { media.paths(pick.media) }
             val items = withContext(Dispatchers.Default) { itemsFor(paths, target.path) }
             if (items.isEmpty()) {
                 step = if (paths.isEmpty()) {

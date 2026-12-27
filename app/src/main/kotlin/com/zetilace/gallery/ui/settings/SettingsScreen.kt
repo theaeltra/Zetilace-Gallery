@@ -19,8 +19,10 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,6 +58,7 @@ import com.zetilace.gallery.ui.components.ScreenTitle
 import com.zetilace.gallery.ui.components.stableInsets
 import com.zetilace.gallery.ui.library.SortItems
 import com.zetilace.gallery.ui.library.label
+import com.zetilace.gallery.ui.locked.LockedViewModel
 import com.zetilace.gallery.ui.theme.ZetilaceTheme
 
 /** [hidden] are the albums that are not part of the library. */
@@ -67,6 +70,8 @@ internal fun SettingsScreen(
     bottomPadding: Dp,
     onShow: (FolderRef) -> Unit,
     onTrash: () -> Unit,
+    locked: LockedViewModel,
+    onLocked: () -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -126,6 +131,15 @@ internal fun SettingsScreen(
             Section(R.string.trash_title)
             SettingRow(stringResource(R.string.settings_trash), value = null, onTrash)
 
+            Section(R.string.root_title)
+            Note(stringResource(R.string.root_note))
+            SwitchRow(R.string.root_switch, settings.isRootOn, isEnabled = !locked.isAsking, onChange = locked::turn)
+            if (settings.isRootOn) {
+                SettingRow(stringResource(R.string.locked_title), value = null, onLocked)
+            } else if (locked.wasRefused) {
+                Note(stringResource(R.string.root_refused))
+            }
+
             Section(R.string.settings_about)
             Note(stringResource(R.string.settings_private))
             val source = stringResource(R.string.settings_source_url)
@@ -171,6 +185,27 @@ private fun MenuRow(
         DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
             menu { isOpen = false }
         }
+    }
+}
+
+@Composable
+private fun SwitchRow(@StringRes title: Int, isOn: Boolean, isEnabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = isOn, enabled = isEnabled, role = Role.Switch, onValueChange = onChange)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(title),
+            modifier = Modifier.weight(1f),
+            style = ZetilaceTheme.typography.body,
+            color = ZetilaceTheme.colors.textPrimary,
+        )
+        Switch(checked = isOn, onCheckedChange = null, enabled = isEnabled)
     }
 }
 

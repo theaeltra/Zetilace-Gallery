@@ -14,6 +14,7 @@ import com.zetilace.gallery.data.PhotoEditor
 import com.zetilace.gallery.data.ScanLog
 import com.zetilace.gallery.data.SettingsStore
 import com.zetilace.gallery.data.imageLoader
+import com.zetilace.gallery.root.RootFiles
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,4 +37,5 @@ class AppContainer(context: Context) {
     val jobs = FileJobs(context, scope, media, scans, cards)
     val albums = AlbumRepository(context, scope, media, folders, scans, cards, cardAccess)
     val editor = PhotoEditor(context, jobs)
+    val root = RootFiles(context, settings, jobs)
 }

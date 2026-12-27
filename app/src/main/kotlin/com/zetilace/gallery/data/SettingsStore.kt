@@ -25,6 +25,7 @@ data class Settings(
     val theme: ThemeChoice = ThemeChoice.System,
     /** Only used before Android 13, see [currentLanguage]. */
     val language: Language = Language.System,
+    val isRootOn: Boolean = false,
 )
 
 class SettingsStore(context: Context, private val scope: CoroutineScope) {
@@ -51,6 +52,7 @@ class SettingsStore(context: Context, private val scope: CoroutineScope) {
             albumOrder = preferences.getEnum(ALBUM_ORDER, default.albumOrder),
             theme = preferences.getEnum(THEME, default.theme),
             language = preferences.getEnum(LANGUAGE, default.language),
+            isRootOn = preferences.getBoolean(ROOT, default.isRootOn),
         )
     }
 
@@ -64,6 +66,7 @@ class SettingsStore(context: Context, private val scope: CoroutineScope) {
             putString(ALBUM_ORDER, settings.albumOrder.name)
             putString(THEME, settings.theme.name)
             putString(LANGUAGE, settings.language.name)
+            putBoolean(ROOT, settings.isRootOn)
         }
     }
 
@@ -73,6 +76,7 @@ class SettingsStore(context: Context, private val scope: CoroutineScope) {
         const val ALBUM_ORDER = "albumOrder"
         const val THEME = "theme"
         const val LANGUAGE = "language"
+        const val ROOT = "root"
     }
 }
 

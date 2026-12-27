@@ -11,6 +11,7 @@ import com.zetilace.gallery.ui.edit.EditViewModel
 import com.zetilace.gallery.ui.files.FilesViewModel
 import com.zetilace.gallery.ui.home.HomeScreen
 import com.zetilace.gallery.ui.library.LibraryViewModel
+import com.zetilace.gallery.ui.locked.LockedViewModel
 import com.zetilace.gallery.ui.trash.TrashViewModel
 
 class MainActivity : AppActivity() {
@@ -20,6 +21,7 @@ class MainActivity : AppActivity() {
             initializer { AlbumsViewModel(container.media, container.albums, container.settings) }
             initializer { FilesViewModel(container.media, container.jobs, container.albums, container.cardAccess) }
             initializer { TrashViewModel(container.media, container.jobs) }
+            initializer { LockedViewModel(container.root) }
             initializer { EditViewModel(container.media, container.editor, container.cardAccess) }
         }
     }
@@ -27,12 +29,13 @@ class MainActivity : AppActivity() {
     private val albums: AlbumsViewModel by viewModels { models.value }
     private val files: FilesViewModel by viewModels { models.value }
     private val trash: TrashViewModel by viewModels { models.value }
+    private val locked: LockedViewModel by viewModels { models.value }
     private val edit: EditViewModel by viewModels { models.value }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setThemedContent { HomeScreen(library, albums, files, trash, edit, container.settings) }
+        setThemedContent { HomeScreen(library, albums, files, trash, locked, edit, container.settings) }
     }
 
     override fun onStart() {
