@@ -31,6 +31,12 @@ class FileJobService : Service() {
     private var updates: Job? = null
     private var lastStart = 0
 
+    override fun attachBaseContext(base: Context) {
+        val settings = (base.applicationContext as GalleryApp).container.settings.settings.value
+        val language = settings?.let { languageOverride(it.language) }
+        super.attachBaseContext(if (language == null) base else base.createConfigurationContext(language))
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

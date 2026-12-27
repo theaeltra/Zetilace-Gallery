@@ -74,6 +74,7 @@ import com.zetilace.gallery.data.Settings
 import com.zetilace.gallery.data.SettingsStore
 import com.zetilace.gallery.data.canRename
 import com.zetilace.gallery.data.shareMedia
+import com.zetilace.gallery.ui.albums.AlbumOrderItems
 import com.zetilace.gallery.ui.albums.AlbumsScreen
 import com.zetilace.gallery.ui.albums.AlbumsViewModel
 import com.zetilace.gallery.ui.components.MenuItem
@@ -102,6 +103,7 @@ import com.zetilace.gallery.ui.library.rememberLibraryGridState
 import com.zetilace.gallery.ui.permission.PermissionScreen
 import com.zetilace.gallery.ui.permission.rememberAccessRequester
 import com.zetilace.gallery.ui.search.SearchScreen
+import com.zetilace.gallery.ui.settings.SettingsScreen
 import com.zetilace.gallery.ui.theme.ZetilaceTheme
 import com.zetilace.gallery.ui.trash.DeleteDialog
 import com.zetilace.gallery.ui.trash.TrashScreen
@@ -113,6 +115,9 @@ private enum class Tab(@param:StringRes val title: Int, val icon: ImageVector) {
     Albums(R.string.albums_title, ZetilaceIcons.Albums),
     Search(R.string.search_title, ZetilaceIcons.Search),
 }
+
+/** Opened from the albums. */
+private enum class Page { Trash, Settings }
 
 private val BarShape = RoundedCornerShape(28.dp)
 private val ButtonShape = RoundedCornerShape(24.dp)
@@ -155,13 +160,14 @@ fun HomeScreen(
         else -> Unit
     }
 
-    var isTrashOpen by rememberSaveable { mutableStateOf(false) }
-    val inTrash = tab == Tab.Albums && isTrashOpen
+    var openedPage by rememberSaveable { mutableStateOf<Page?>(null) }
+    val page = openedPage.takeIf { tab == Tab.Albums }
+    val inTrash = page == Page.Trash
     // The grid on screen, if there is one.
     val shown = when {
         tab == Tab.Library -> libraryState
         tab == Tab.Search -> found
-        inTrash -> null
+        page != null -> null
         else -> album?.library
     }
     val shownGrid = when (tab) {
@@ -190,7 +196,7 @@ fun HomeScreen(
         when {
             isSelecting -> selection.clear()
             inTrash && trash.selected.isNotEmpty() -> trash.clear()
-            inTrash -> isTrashOpen = false
+            page != null -> openedPage = null
             tab == Tab.Albums && album != null -> library.openAlbum(null)
             else -> tab = Tab.Library
         }
@@ -217,6 +223,7 @@ fun HomeScreen(
     val sort = { sortBy: SortBy, isDescending: Boolean ->
         store.change { it.copy(sortBy = sortBy, isDescending = isDescending) }
     }
+    val openTrash: () -> Unit = { if (canChange) openedPage = Page.Trash else requester.allowAll() }
     val focus = LocalFocusManager.current
     val nothingFiltered = stringResource(R.string.filter_empty)
 
@@ -268,7 +275,17 @@ fun HomeScreen(
                 onSelectAll = trash::selectAll,
                 onClear = trash::clear,
                 onEmpty = { trash.askToDelete(trashed.orEmpty()) },
-                onBack = { isTrashOpen = false },
+                onBack = { openedPage = null },
+            )
+        } else if (page == Page.Settings) {
+            SettingsScreen(
+                settings = chosen,
+                store = store,
+                hidden = albumsContent?.albums?.filter { it.isHidden }?.toList().orEmpty(),
+                bottomPadding = bottomPadding,
+                onShow = { library.setHidden(it, false) },
+                onTrash = openTrash,
+                onBack = { openedPage = null },
             )
         } else if (opened == null || albumGrid == null) {
             AlbumsScreen(
@@ -279,7 +296,8 @@ fun HomeScreen(
                     AlbumsMenu(
                         order = chosen.albumOrder,
                         onOrder = { order -> store.change { it.copy(albumOrder = order) } },
-                        onTrash = { if (canChange) isTrashOpen = true else requester.allowAll() },
+                        onTrash = openTrash,
+                        onSettings = { openedPage = Page.Settings },
                     )
                 },
                 onNewFolder = {
@@ -346,7 +364,7 @@ fun HomeScreen(
         // A second tap leads back to all albums.
         if (tab == Tab.Albums && new == tab) {
             library.openAlbum(null)
-            isTrashOpen = false
+            openedPage = null
         }
         tab = new
     }
@@ -485,23 +503,22 @@ private fun SaveFailure(library: LibraryViewModel) {
 }
 
 @Composable
-private fun AlbumsMenu(order: AlbumOrder, onOrder: (AlbumOrder) -> Unit, onTrash: () -> Unit) = MoreMenu { close ->
+private fun AlbumsMenu(
+    order: AlbumOrder,
+    onOrder: (AlbumOrder) -> Unit,
+    onTrash: () -> Unit,
+    onSettings: () -> Unit,
+) = MoreMenu { close ->
     MenuItem(R.string.trash_title) {
         close()
         onTrash()
     }
-    MenuTitle(R.string.sort_title)
-    for (choice in AlbumOrder.entries) {
-        val label = when (choice) {
-            AlbumOrder.Name -> R.string.sort_name
-            AlbumOrder.Newest -> R.string.sort_newest
-            AlbumOrder.Count -> R.string.sort_count
-        }
-        MenuItem(label, isChecked = choice == order) {
-            close()
-            onOrder(choice)
-        }
+    MenuItem(R.string.settings_title) {
+        close()
+        onSettings()
     }
+    MenuTitle(R.string.sort_title)
+    AlbumOrderItems(order, close, onOrder)
 }
 
 /** Calls [onStarted] whenever [started] goes up, and asks once whether progress may be shown as a notification. */

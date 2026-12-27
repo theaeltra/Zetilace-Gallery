@@ -29,6 +29,11 @@ internal fun GridMenu(
         }
     }
     MenuTitle(R.string.sort_title)
+    SortItems(settings, close, onSort)
+}
+
+@Composable
+internal fun SortItems(settings: Settings, close: () -> Unit, onSort: (SortBy, isDescending: Boolean) -> Unit) {
     for (choice in SortBy.entries) {
         MenuItem(choice.label, isChecked = choice == settings.sortBy) {
             close()
@@ -42,7 +47,7 @@ internal fun GridMenu(
 }
 
 /** New and large first, but names from A to Z. */
-internal val SortBy.isUsuallyDescending: Boolean get() = this != SortBy.Name
+private val SortBy.isUsuallyDescending: Boolean get() = this != SortBy.Name
 
 @get:StringRes
 internal val SortBy.label: Int
@@ -54,7 +59,7 @@ internal val SortBy.label: Int
     }
 
 @get:StringRes
-internal val SortBy.reverseLabel: Int
+private val SortBy.reverseLabel: Int
     get() = when (this) {
         SortBy.Taken, SortBy.Modified -> R.string.sort_oldest_first
         SortBy.Name -> R.string.sort_z_to_a

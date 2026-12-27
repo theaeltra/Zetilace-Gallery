@@ -240,4 +240,24 @@
     <string name="search_none">Nothing found. Try fewer or shorter words.</string>
     <string name="search_clear">Clear search</string>
     <string name="search_results">Results</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_look">Appearance</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_system">Same as the device</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="language_english" translatable="false">English</string>
+    <string name="language_indonesian" translatable="false">Bahasa Indonesia</string>
+    <string name="settings_photos">Photos and videos</string>
+    <string name="settings_hidden">Hidden albums</string>
+    <string name="settings_hidden_none">No album is hidden. To hide one, open it and use its menu.</string>
+    <string name="settings_trash">Open the trash</string>
+    <string name="settings_about">About</string>
+    <string name="settings_private">Zetilace Gallery works offline. It has no ads, does not track you and cannot use the internet.</string>
+    <string name="settings_source">Source code</string>
+    <string name="settings_source_url" translatable="false">https://github.com/theaeltra/Zetilace-Gallery</string>
+    <string name="settings_no_browser">No app on this device can open web pages.</string>
+    <string name="settings_version">Version %1$s, build %2$d, core %3$s</string>
+    <string name="settings_libraries">Built with Jetpack Compose, Media3 and Coil, under the Apache License 2.0.</string>
 </resources>

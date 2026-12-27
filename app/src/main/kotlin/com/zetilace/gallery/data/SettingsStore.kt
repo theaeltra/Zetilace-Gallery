@@ -15,11 +15,16 @@ import kotlinx.coroutines.launch
 
 enum class AlbumOrder { Name, Newest, Count }
 
+enum class ThemeChoice { System, Light, Dark }
+
 @Immutable
 data class Settings(
     val sortBy: SortBy = SortBy.Taken,
     val isDescending: Boolean = true,
     val albumOrder: AlbumOrder = AlbumOrder.Name,
+    val theme: ThemeChoice = ThemeChoice.System,
+    /** Only used before Android 13, see [currentLanguage]. */
+    val language: Language = Language.System,
 )
 
 class SettingsStore(context: Context, private val scope: CoroutineScope) {
@@ -44,6 +49,8 @@ class SettingsStore(context: Context, private val scope: CoroutineScope) {
             sortBy = preferences.getEnum(SORT_BY, default.sortBy),
             isDescending = preferences.getBoolean(DESCENDING, default.isDescending),
             albumOrder = preferences.getEnum(ALBUM_ORDER, default.albumOrder),
+            theme = preferences.getEnum(THEME, default.theme),
+            language = preferences.getEnum(LANGUAGE, default.language),
         )
     }
 
@@ -55,6 +62,8 @@ class SettingsStore(context: Context, private val scope: CoroutineScope) {
             putString(SORT_BY, settings.sortBy.name)
             putBoolean(DESCENDING, settings.isDescending)
             putString(ALBUM_ORDER, settings.albumOrder.name)
+            putString(THEME, settings.theme.name)
+            putString(LANGUAGE, settings.language.name)
         }
     }
 
@@ -62,6 +71,8 @@ class SettingsStore(context: Context, private val scope: CoroutineScope) {
         const val SORT_BY = "sortBy"
         const val DESCENDING = "descending"
         const val ALBUM_ORDER = "albumOrder"
+        const val THEME = "theme"
+        const val LANGUAGE = "language"
     }
 }
 

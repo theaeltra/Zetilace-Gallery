@@ -1,8 +1,6 @@
 package com.zetilace.gallery
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.lifecycle.createSavedStateHandle
@@ -12,11 +10,9 @@ import com.zetilace.gallery.ui.albums.AlbumsViewModel
 import com.zetilace.gallery.ui.files.FilesViewModel
 import com.zetilace.gallery.ui.home.HomeScreen
 import com.zetilace.gallery.ui.library.LibraryViewModel
-import com.zetilace.gallery.ui.theme.ZetilaceTheme
 import com.zetilace.gallery.ui.trash.TrashViewModel
 
-class MainActivity : ComponentActivity() {
-    private val container by lazy { (application as GalleryApp).container }
+class MainActivity : AppActivity() {
     private val models = lazy {
         viewModelFactory {
             initializer { LibraryViewModel(container.media, container.settings, createSavedStateHandle()) }
@@ -33,9 +29,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent {
-            ZetilaceTheme { HomeScreen(library, albums, files, trash, container.settings) }
-        }
+        setThemedContent { HomeScreen(library, albums, files, trash, container.settings) }
     }
 
     override fun onStart() {

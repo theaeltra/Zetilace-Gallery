@@ -222,4 +222,21 @@
     <string name="search_none">Tidak ada yang cocok. Coba kata yang lebih sedikit atau lebih pendek.</string>
     <string name="search_clear">Hapus pencarian</string>
     <string name="search_results">Hasil</string>
+    <string name="settings_title">Pengaturan</string>
+    <string name="settings_look">Tampilan</string>
+    <string name="settings_theme">Tema</string>
+    <string name="settings_language">Bahasa</string>
+    <string name="settings_system">Ikuti perangkat</string>
+    <string name="theme_light">Terang</string>
+    <string name="theme_dark">Gelap</string>
+    <string name="settings_photos">Foto dan video</string>
+    <string name="settings_hidden">Album tersembunyi</string>
+    <string name="settings_hidden_none">Tidak ada album yang disembunyikan. Untuk menyembunyikan, buka albumnya lalu pakai menunya.</string>
+    <string name="settings_trash">Buka Sampah</string>
+    <string name="settings_about">Tentang</string>
+    <string name="settings_private">Zetilace Gallery bekerja tanpa internet. Tidak ada iklan, tidak melacak kamu, dan tidak bisa memakai internet.</string>
+    <string name="settings_source">Kode sumber</string>
+    <string name="settings_no_browser">Tidak ada aplikasi di perangkat ini yang bisa membuka halaman web.</string>
+    <string name="settings_version">Versi %1$s, build %2$d, inti %3$s</string>
+    <string name="settings_libraries">Dibuat dengan Jetpack Compose, Media3, dan Coil, dengan Lisensi Apache 2.0.</string>
 </resources>

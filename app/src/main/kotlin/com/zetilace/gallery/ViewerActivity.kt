@@ -3,15 +3,12 @@ package com.zetilace.gallery
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import com.zetilace.gallery.core.MediaKind
-import com.zetilace.gallery.ui.theme.ZetilaceTheme
 import com.zetilace.gallery.ui.viewer.SingleItem
 import com.zetilace.gallery.ui.viewer.ViewerItem
 import com.zetilace.gallery.ui.viewer.ViewerScreen
@@ -20,7 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Shows one photo or video for another app. It needs no access to other files. */
-class ViewerActivity : ComponentActivity() {
+class ViewerActivity : AppActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -29,21 +26,19 @@ class ViewerActivity : ComponentActivity() {
             finish()
             return
         }
-        setContent {
-            ZetilaceTheme {
-                val item by produceState<ViewerItem?>(null, uri) {
-                    value = ViewerItem(uri, withContext(Dispatchers.IO) { kindOf(intent, uri) }, thumb = null)
-                }
-                item?.let {
-                    val items = remember(it) { SingleItem(it) }
-                    ViewerScreen(
-                        items = { items },
-                        state = remember { ViewerState(PagerState { 1 }, isOpen = true) },
-                        cellOf = { null },
-                        onClosed = ::finish,
-                        autoPlay = true,
-                    )
-                }
+        setThemedContent {
+            val item by produceState<ViewerItem?>(null, uri) {
+                value = ViewerItem(uri, withContext(Dispatchers.IO) { kindOf(intent, uri) }, thumb = null)
+            }
+            item?.let {
+                val items = remember(it) { SingleItem(it) }
+                ViewerScreen(
+                    items = { items },
+                    state = remember { ViewerState(PagerState { 1 }, isOpen = true) },
+                    cellOf = { null },
+                    onClosed = ::finish,
+                    autoPlay = true,
+                )
             }
         }
     }
