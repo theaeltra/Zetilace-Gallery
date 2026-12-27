@@ -100,7 +100,7 @@ jobs:
     needs: build
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -111,6 +111,7 @@ jobs:
         with:
           name: apk-debug
           path: apk-debug
+      - run: sudo apt-get update && sudo apt-get install -y python3-pil
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -125,6 +126,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             bash scripts/ci/smoke.sh apk/app-universal-release.apk emulator-out
+            bash scripts/ci/viewer.sh apk/app-universal-release.apk emulator-out/viewer
             bash scripts/ci/scroll.sh apk-debug/app-x86_64-debug.apk emulator-out/scroll
       - uses: actions/upload-artifact@v7
         if: always()
