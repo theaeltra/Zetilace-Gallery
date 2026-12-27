@@ -53,7 +53,8 @@ class AlbumsViewModel(media: MediaRepository, private val albums: AlbumRepositor
     val content: StateFlow<AlbumsContent?> = combine(
         media.state.map { (it as? LibraryState.Ready)?.generation }.distinctUntilChanged().filterNotNull(),
         albums.changes,
-        ::Pair,
+        media.volumes,
+        ::Triple,
     )
         .mapLatest { albums.load() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

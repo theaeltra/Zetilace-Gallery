@@ -88,10 +88,10 @@ class FileJobs(
 
     init {
         scope.launch(Dispatchers.IO) {
-            combine(media.access, media.state) { access, state ->
-                access == MediaAccess.Full && state is LibraryState.Ready
-            }.distinctUntilChanged().collect { isUsable ->
-                if (isUsable) turn.withLock { recover() }
+            combine(media.access, media.state, media.volumes) { access, state, volumes ->
+                volumes.takeIf { access == MediaAccess.Full && state is LibraryState.Ready }
+            }.distinctUntilChanged().collect { volumes ->
+                if (!volumes.isNullOrEmpty()) turn.withLock { recover() }
             }
         }
     }

@@ -1,10 +1,14 @@
 package com.zetilace.gallery.data
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.database.ContentObserver
 import android.net.Uri
 import android.provider.MediaStore
 import android.util.Log
+import androidx.core.content.ContextCompat
 import com.zetilace.gallery.core.AlbumList
 import com.zetilace.gallery.core.LibraryQuery
 import com.zetilace.gallery.core.LibraryView
@@ -43,6 +47,11 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
     private val _state = MutableStateFlow<LibraryState>(LibraryState.Loading)
     val state: StateFlow<LibraryState> = _state.asStateFlow()
 
+    private val _volumes = MutableStateFlow<List<MediaVolume>>(emptyList())
+
+    /** Mounted volumes, as of the last sync. */
+    val volumes: StateFlow<List<MediaVolume>> = _volumes.asStateFlow()
+
     private val library = CompletableDeferred<MediaLibrary>()
     private val requests = Channel<Unit>(Channel.CONFLATED)
     private var started = false
@@ -50,6 +59,12 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
 
     private val observer = object : ContentObserver(null) {
         override fun onChange(selfChange: Boolean) {
+            requests.trySend(Unit)
+        }
+    }
+
+    private val mounts = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
             requests.trySend(Unit)
         }
     }
@@ -63,6 +78,7 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
                 true,
                 observer,
             )
+            ContextCompat.registerReceiver(context, mounts, MOUNTS, ContextCompat.RECEIVER_NOT_EXPORTED)
         }
         if (!started) {
             started = true
@@ -71,7 +87,10 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
     }
 
     fun onStop() {
-        if (--visibleActivities == 0) context.contentResolver.unregisterContentObserver(observer)
+        if (--visibleActivities == 0) {
+            context.contentResolver.unregisterContentObserver(observer)
+            context.unregisterReceiver(mounts)
+        }
     }
 
     /** Checks permissions again. They can change whenever the app is not in front. */
@@ -118,6 +137,7 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
             }
             val access = currentMediaAccess(context)
             if (access == MediaAccess.None) continue
+            _volumes.value = mediaVolumes(context)
             try {
                 if (library.count == 0) {
                     sync.addNewest()
@@ -151,5 +171,14 @@ class MediaRepository(private val context: Context, private val scope: Coroutine
     private companion object {
         const val TAG = "MediaRepository"
         const val SETTLE_MS = 500L
+
+        val MOUNTS = IntentFilter().apply {
+            addAction(Intent.ACTION_MEDIA_MOUNTED)
+            addAction(Intent.ACTION_MEDIA_UNMOUNTED)
+            addAction(Intent.ACTION_MEDIA_EJECT)
+            addAction(Intent.ACTION_MEDIA_BAD_REMOVAL)
+            addAction(Intent.ACTION_MEDIA_REMOVED)
+            addDataScheme("file")
+        }
     }
 }
