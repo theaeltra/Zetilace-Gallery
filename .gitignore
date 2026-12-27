@@ -1,0 +1,23 @@
+# Gradle / Android
+.gradle/
+.kotlin/
+build/
+local.properties
+*.apk
+*.aab
+
+# Native
+rust/target/
+app/src/main/jniLibs/
+
+# Signing
+*.p12
+*.jks
+*.keystore
+*.pem
+password.txt
+
+# Editor / local
+.idea/
+*.iml
+.DS_Store

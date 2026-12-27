@@ -1,0 +1,36 @@
+# Progres
+
+Catatan serah terima antar sesi agent. Jaga tetap pendek: tulis keadaan sekarang, hapus yang sudah tidak berlaku. Riwayat lengkap ada di git.
+
+## Sekarang
+
+- **Fase aktif:** 0, semua kode sudah ditulis
+- **Langkah berikutnya:** buat CI hijau, periksa screenshot, centang Fase 0, lalu Fase 1
+- **CI terakhir:** lihat `gh run list --limit 3`
+- **Penghalang:** tidak ada
+
+## Keputusan
+
+| Tanggal | Keputusan | Alasan |
+| --- | --- | --- |
+| 2026-12-27 | Rust untuk inti, Kotlin + Compose untuk UI | Pilihan pemilik. Scroll, video, dan izin paling stabil dengan UI native |
+| 2026-12-27 | Abaikan deskripsi "dibangun dengan Slint" di portofolio pemilik | Penegasan pemilik. Yang berlaku adalah dokumen di repo ini |
+| 2026-12-27 | Distribusi APK langsung, memakai "Akses semua file" | Pilihan pemilik. Copy dan pindah tanpa dialog berulang |
+| 2026-12-27 | Minimum Android 8.0 (API 26) | Pilihan pemilik |
+| 2026-12-27 | Root opsional dan mati secara bawaan | Pilihan pemilik |
+| 2026-12-27 | JNI manual dengan crate `jni`, bukan UniFFI | UniFFI menambah JNA. Panggilan kita sedikit dan berkelompok |
+| 2026-12-27 | Kunci tanda tangan ada di `~/.zetilace-keys` di HP pemilik dan di GitHub Secrets | Jangan dibuat ulang. CI mencocokkan sidik jari dengan `scripts/ci/release-cert.sha256` |
+
+## Hasil ukur
+
+Tulis perangkat, commit, jumlah item, dan angkanya.
+
+_Belum ada._
+
+## Menunggu uji manual
+
+- Pemilik perlu mencadangkan folder `~/.zetilace-keys` ke tempat pribadi
+
+## Masalah terbuka
+
+_Belum ada._
