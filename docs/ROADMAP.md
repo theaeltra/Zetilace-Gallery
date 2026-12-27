@@ -17,26 +17,26 @@ Kerjakan berurutan. Centang tugas setelah CI hijau pada commit yang memuatnya. *
 
 ## Fase 1: Izin dan indeks
 
-- [ ] Layar izin untuk API 26–28, 29, 30–32, 33, dan 34+, termasuk akses sebagian
-- [ ] Indeks struct-of-arrays, snapshot, urut, filter, kelompok tanggal di Rust
-- [ ] Simpan dan muat `index.zgi` secara atomik, tahan file rusak
-- [ ] Jembatan JNI berkelompok beserta test tata letak data
-- [ ] Sinkronisasi MediaStore penuh, bertahap, dan delta
-- [ ] ContentObserver
-- [ ] Benchmark Rust 50.000 dan 100.000 item
+- [x] Layar izin untuk API 26–28, 29, 30–32, 33, dan 34+, termasuk akses sebagian
+- [x] Indeks struct-of-arrays, snapshot, urut, filter, kelompok tanggal di Rust
+- [x] Simpan dan muat `index.zgi` secara atomik, tahan file rusak
+- [x] Jembatan JNI berkelompok beserta test tata letak data
+- [x] Sinkronisasi MediaStore penuh, bertahap, dan delta
+- [x] ContentObserver
+- [x] Benchmark Rust 50.000 dan 100.000 item
 
 **Syarat selesai:** test indeks lolos, termasuk file terpotong dan rusak. Hasil benchmark tercatat di PROGRESS dan memenuhi target Rust di SPEC.
 
 ## Fase 2: Grid Pustaka
 
-- [ ] Penyusun baris di Rust dan `LazyColumn` di Kotlin
-- [ ] Coil dengan fetcher thumbnail sistem, keyer, dan pembatalan saat scroll
-- [ ] Header tanggal, scrollbar cepat, lencana
-- [ ] Cubit ubah kolom, posisi foto tetap di bawah jari
-- [ ] Posisi scroll bertahan saat data berubah atau layar diputar
-- [ ] Navigasi pil, tema terang dan gelap, edge-to-edge
-- [ ] Mode data uji 50.000 item, hanya di build debug
-- [ ] Baseline profile atau startup profile
+- [x] Penyusun baris di Rust dan `LazyColumn` di Kotlin
+- [x] Coil dengan fetcher thumbnail sistem, keyer, dan pembatalan saat scroll
+- [x] Header tanggal, scrollbar cepat, lencana
+- [x] Cubit ubah kolom, posisi foto tetap di bawah jari
+- [x] Posisi scroll bertahan saat data berubah atau layar diputar
+- [x] Navigasi pil, tema terang dan gelap, edge-to-edge
+- [x] Mode data uji 50.000 item, hanya di build debug
+- [x] Baseline profile atau startup profile
 
 **Syarat selesai:** emulator CI menggulir data uji 50.000 item sampai ujung tanpa crash atau ANR. Screenshot sesuai DESIGN.
 

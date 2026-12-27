@@ -4,8 +4,8 @@ Catatan serah terima antar sesi agent. Jaga tetap pendek: tulis keadaan sekarang
 
 ## Sekarang
 
-- **Fase aktif:** 1, semua kode sudah ditulis
-- **Langkah berikutnya:** buat CI hijau, jalankan `matrix.yml` untuk API lain, centang Fase 1, lalu Fase 2
+- **Fase aktif:** 3 (penampil), semua kode sudah ditulis
+- **Langkah berikutnya:** buat CI hijau termasuk `scripts/ci/viewer.sh`, review, jalankan `matrix.yml`, centang Fase 3, lalu Fase 4
 - **CI terakhir:** lihat `gh run list --limit 3`
 - **Penghalang:** tidak ada
 
@@ -21,6 +21,11 @@ Catatan serah terima antar sesi agent. Jaga tetap pendek: tulis keadaan sekarang
 | 2026-12-27 | JNI manual dengan crate `jni`, bukan UniFFI | UniFFI menambah JNA. Panggilan kita sedikit dan berkelompok |
 | 2026-12-27 | Kunci tanda tangan ada di `~/.zetilace-keys` di HP pemilik dan di GitHub Secrets | Jangan dibuat ulang. CI mencocokkan sidik jari dengan `scripts/ci/release-cert.sha256` |
 | 2026-12-27 | `ACCESS_MEDIA_LOCATION` pada akses penuh diminta saat copy pertama (Fase 4) | Tidak perlu untuk melihat, dan dialognya tidak menghalangi awal pemakaian |
+| 2026-12-27 | Coil tanpa cache disk, thumbnail hanya 256 dan 512 px | Thumbnail sudah disimpan sistem. Dua ukuran membuat cache memori tetap berguna saat kolom berubah |
+| 2026-12-27 | Data uji 50.000 item hanya di APK debug, aktif jika file `test-items` ada | APK release tidak memuat kode uji |
+| 2026-12-27 | Tab Album berisi pesan "belum tersedia" sampai Fase 4 | Navigasi sudah final, isinya menyusul |
+| 2026-12-27 | Foto dari aplikasi lain dibuka di `ViewerActivity` terpisah | Tidak perlu izin penyimpanan atau indeks |
+| 2026-12-27 | Video tidak diputar otomatis dari pustaka | Player baru dibuat saat tombol putar ditekan, jadi menggeser tetap ringan |
 
 ## Hasil ukur
 
@@ -40,6 +45,7 @@ Sibuk = load average sekitar 18. Urut nama untuk 50.000 item melewati target saa
 ## Menunggu uji manual
 
 - Pemilik perlu mencadangkan folder `~/.zetilace-keys` ke tempat pribadi
+- Kelancaran gulir dan cubit ubah kolom di HP asli. Emulator CI memakai render perangkat lunak dan build debug, jadi angka frame-nya tidak mewakili HP. Cubit hanya diuji lewat unit test
 
 ## Masalah terbuka
 
