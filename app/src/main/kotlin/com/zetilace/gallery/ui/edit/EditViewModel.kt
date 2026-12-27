@@ -50,17 +50,19 @@ class EditViewModel(
         private set
 
     private var work: Job? = null
+    private var saving: Job? = null
 
     fun open(volume: String, id: Long) {
         work?.cancel()
         state = EditState.Loading
         work = viewModelScope.launch {
-            editor.clean()
+            if (saving?.isActive != true) editor.clean()
             val photo = media.paths(mapOf(volume to longArrayOf(id))).firstOrNull()?.let { editor.load(it) }
             state = if (photo == null) EditState.Failed else EditState.Ready(photo, PhotoEdit(photo.turn))
         }
     }
 
+    /** Does not stop a copy that is being saved. */
     fun close() {
         work?.cancel()
         state = null
@@ -77,26 +79,35 @@ class EditViewModel(
 
     fun reset() = update { EditState.Ready(it.photo, PhotoEdit(it.photo.turn)) }
 
-    /** [onSaved] gets a file of this app and the path that it is meant for. */
-    fun save(onSaved: (file: String, target: String) -> Unit) {
+    /**
+     * [keep] gets a file of this app and the path that it is meant for, and returns true once it is there. Until then
+     * the photo stays open, so that the changes can be saved again.
+     */
+    fun save(keep: suspend (file: String, target: String) -> Boolean) {
         val ready = state as? EditState.Ready ?: return
-        if (ready.isSaving || !ready.isChanged) return
-        state = ready.copy(isSaving = true)
-        work = viewModelScope.launch {
+        if (ready.isSaving || !ready.isChanged || saving?.isActive == true) return
+        val shown = ready.copy(isSaving = true)
+        state = shown
+        // Another photo may be open by the time this is done.
+        fun show(next: EditState?) {
+            if (state === shown) state = next
+        }
+        saving = viewModelScope.launch {
             // Asked first, so that nothing is lost if the answer is no.
             if (!cardAccess.ensure(listOf(ready.photo.path))) {
-                state = ready
+                show(ready)
                 return@launch
             }
             try {
                 val edited = editor.write(ready.photo, ready.edit)
-                onSaved(edited.path, "${File(ready.photo.path).parent}/${edited.name}")
+                val isKept = keep(edited.path, "${File(ready.photo.path).parent}/${edited.name}")
+                if (!isKept) throw IOException("The copy did not reach its folder")
                 if (edited.isSmaller) notice = EditNotice.Smaller
-                state = null
+                show(null)
             } catch (e: IOException) {
                 Log.w(TAG, "Could not write the edited copy", e)
                 notice = EditNotice.NotSaved
-                state = ready
+                show(ready)
             }
         }
     }

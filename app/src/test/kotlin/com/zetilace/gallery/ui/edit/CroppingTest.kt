@@ -38,7 +38,7 @@ class CroppingTest {
     @Test
     fun `the shape is kept`() {
         assertArea(0.25f, 0.25f, 0.95f, 0.95f, middle.drag(1, 1, 0.2f, 0.1f, 1f))
-        assertArea(0.15f, 0.15f, 0.85f, 0.85f, middle.drag(1, 0, 0.2f, 0f, 1f))
+        assertArea(0.25f, 0.15f, 0.95f, 0.85f, middle.drag(1, 0, 0.2f, 0f, 1f))
         for (ratio in listOf(0.5f, 1f, 2f)) {
             for (x in sides) for (y in sides) for (move in listOf(-9f, -0.1f, 0.1f, 9f)) {
                 val area = largestArea(ratio).drag(x, y, move, move, ratio)

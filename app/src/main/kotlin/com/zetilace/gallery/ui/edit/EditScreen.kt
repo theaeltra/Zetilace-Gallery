@@ -76,7 +76,7 @@ private const val DIMMED = 0.6f
 
 /** Covers the window while a photo is edited. */
 @Composable
-fun EditScreen(model: EditViewModel, onSaved: (file: String, target: String) -> Unit) {
+fun EditScreen(model: EditViewModel, keep: suspend (file: String, target: String) -> Boolean) {
     val context = LocalContext.current
     val notice = model.notice
     if (notice != null) {
@@ -96,7 +96,7 @@ fun EditScreen(model: EditViewModel, onSaved: (file: String, target: String) -> 
     val ready = state as? EditState.Ready
     var asksToDiscard by remember { mutableStateOf(false) }
     val leave: () -> Unit = {
-        if (ready != null && ready.isChanged) {
+        if (ready != null && ready.isChanged && !ready.isSaving) {
             asksToDiscard = true
         } else {
             model.close()
@@ -116,7 +116,7 @@ fun EditScreen(model: EditViewModel, onSaved: (file: String, target: String) -> 
                 DialogButton(
                     text = if (ready.isSaving) R.string.edit_saving else R.string.edit_save,
                     isEnabled = ready.isChanged && !ready.isSaving,
-                    onClick = { model.save(onSaved) },
+                    onClick = { model.save(keep) },
                 )
             }
             BarButton(ZetilaceIcons.Close, R.string.edit_close, leave)

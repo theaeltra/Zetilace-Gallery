@@ -18,7 +18,9 @@ import com.zetilace.gallery.core.TrashedFile
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
@@ -130,21 +132,28 @@ class FileJobs internal constructor(
         }
     }
 
-    /** Call while the app is visible, because the service cannot be started otherwise. */
-    fun start(work: FileWork) {
+    /**
+     * Call while the app is visible, because the service cannot be started otherwise. The result is true if all items
+     * are done.
+     */
+    fun start(work: FileWork): Deferred<Boolean> {
+        val isDone = CompletableDeferred<Boolean>()
         pending.incrementAndGet()
         val started = round.get()
         scope.launch(Dispatchers.IO) {
             try {
                 val finished = turn.withLock { run(work, started) }
+                isDone.complete(finished.isDone)
                 // The next job does not have to wait for this.
                 scans.finish(finished.scan, finished.changed)
                 media.filesMoved(finished.moves)
             } finally {
+                isDone.complete(false)
                 pending.decrementAndGet()
             }
         }
         FileJobService.start(context)
+        return isDone
     }
 
     suspend fun check(job: FileJob): JobCheck = withContext(Dispatchers.IO) { FileOps.check(job) }
@@ -178,7 +187,12 @@ class FileJobs internal constructor(
     fun dismiss(id: Long) = _summaries.update { all -> all.filter { it.id != id } }
 
     /** What is left to do outside of [turn]. */
-    private class Finished(val scan: File?, val changed: List<String>, val moves: List<FileMove>)
+    private class Finished(
+        val isDone: Boolean,
+        val scan: File?,
+        val changed: List<String>,
+        val moves: List<FileMove>,
+    )
 
     private suspend fun run(work: FileWork, started: Int): Finished {
         recover()
@@ -222,7 +236,7 @@ class FileJobs internal constructor(
         media.filesMove(moved)
         val undo = if (work.kind == JobKind.Move) undoOf(job, outcomes, volumes.map { it.root }) else null
         report(work, outcomes, undo?.let { FileWork(JobKind.MoveBack, it.items) })
-        return Finished(scan, changedPaths(job, outcomes), moved)
+        return Finished(outcomes.all { it is FileOutcome.Done }, scan, changedPaths(job, outcomes), moved)
     }
 
     /** Favorites stay marked at the place a file came from, so that it is one again when it returns. */
@@ -244,13 +258,18 @@ class FileJobs internal constructor(
             forgetFavorites(work.items.zip(outcomes).filter { it.second is FileOutcome.Done }.map { it.first.target })
         }
         report(work, outcomes, restoreOf(work, outcomes))
-        return Finished(scan, trashPaths(work, outcomes), emptyList())
+        return Finished(outcomes.all { it is FileOutcome.Done }, scan, trashPaths(work, outcomes), emptyList())
     }
 
-    /** A new file is not a favorite just because it takes the place of a deleted one. */
+    /**
+     * A new file is not a favorite just because it takes the place of a deleted one. Another file from the same place
+     * may still be in the trash.
+     */
     private suspend fun forgetFavorites(paths: List<String>) {
+        if (paths.isEmpty()) return
         val volumes = mediaVolumes(context)
-        media.filesForget(paths.filterNot { File(it).exists() }.mapNotNull { placeOf(it, volumes) })
+        val waiting = FileOps.listTrash(volumes.map { it.root }).mapTo(HashSet()) { restoreItem(it).target }
+        media.filesForget(paths.filterNot { it in waiting || File(it).exists() }.mapNotNull { placeOf(it, volumes) })
     }
 
     private fun report(work: FileWork, outcomes: List<FileOutcome>, undo: FileWork?) {

@@ -12,6 +12,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -24,6 +25,7 @@ import com.zetilace.gallery.ui.theme.ZetilaceTheme
 abstract class AppActivity : ComponentActivity() {
     protected val container by lazy { (application as GalleryApp).container }
     private var language = Language.System
+    private var isShown = false
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
@@ -40,8 +42,10 @@ abstract class AppActivity : ComponentActivity() {
         // The settings were not read when this activity started, or have changed since.
         if (Build.VERSION.SDK_INT < 33 && settings.language != language) {
             LaunchedEffect(Unit) { recreate() }
-            return@setContent
+            // What is on screen has to stay, because its state is saved for the next activity.
+            if (!isShown) return@setContent
         }
+        SideEffect { isShown = true }
         val isDark = when (settings.theme) {
             ThemeChoice.System -> isSystemInDarkTheme()
             ThemeChoice.Light -> false

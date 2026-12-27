@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -114,8 +113,7 @@ private fun detailRows(
         add(R.string.info_resolution to "${details.width} × ${details.height}")
     }
     details.dateMs?.let {
-        val flags = DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_TIME
-        add(R.string.info_date to DateUtils.formatDateTime(context, it, flags))
+        add(R.string.info_date to "${dateText(context, it)}, ${timeText(context, it)}")
     }
     photo?.camera?.let { add(R.string.info_camera to it) }
     if (photo?.latitude != null && photo.longitude != null) {

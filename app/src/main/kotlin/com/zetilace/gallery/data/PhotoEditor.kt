@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
 import android.graphics.Matrix
 import android.graphics.Rect
+import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import java.io.IOException
@@ -30,7 +31,8 @@ class EditedPhoto(val path: String, val name: String, val isSmaller: Boolean)
 
 /** Writes edited copies of photos. The photos themselves are only read. */
 class PhotoEditor(private val context: Context, private val jobs: FileJobs) {
-    private val folder = File(context.cacheDir, "edit")
+    /** Not the cache, which Android may empty before a copy has reached its folder. */
+    private val folder by lazy { File(context.noBackupFilesDir, "edit") }
 
     /** Returns null if the photo cannot be read. */
     suspend fun load(path: String): EditPhoto? = withContext(Dispatchers.IO) {
@@ -62,10 +64,8 @@ class PhotoEditor(private val context: Context, private val jobs: FileJobs) {
         val file = File.createTempFile("edit", null, folder)
         try {
             val source = File(photo.path)
-            val edited = if (photo.type == JPEG && edit.crop == CropArea.All) {
-                // Turning needs no new pixels, so nothing gets lost.
-                source.copyTo(file, overwrite = true)
-                ExifInterface(file).turn(edit.turn).saveAttributes()
+            val isTurned = photo.type == JPEG && edit.crop == CropArea.All && turnOnly(source, edit.turn, file)
+            val edited = if (isTurned) {
                 EditedPhoto(file.path, editedName(source.name, "jpg"), isSmaller = false)
             } else {
                 writePixels(photo, edit, file)
@@ -85,12 +85,29 @@ class PhotoEditor(private val context: Context, private val jobs: FileJobs) {
         if (!jobs.isBusy) folder.deleteRecursively()
     }
 
+    /** Needs no new pixels, so nothing gets lost. Returns false if the details of the photo cannot be changed. */
+    private fun turnOnly(source: File, turn: Turn, file: File): Boolean {
+        source.copyTo(file, overwrite = true)
+        return try {
+            ExifInterface(file).turn(turn).saveAttributes()
+            true
+        } catch (e: IOException) {
+            Log.w(TAG, "Could not change the orientation", e)
+            false
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Could not change the orientation", e)
+            false
+        }
+    }
+
     private fun writePixels(photo: EditPhoto, edit: PhotoEdit, file: File): EditedPhoto {
         val area = edit.storedArea(photo.width, photo.height)
         // Formats that cannot be read in parts take up memory for the whole photo.
         val isInParts = photo.type in PART_TYPES
         val pixels = if (isInParts) area.width.toLong() * area.height else photo.width.toLong() * photo.height
-        val (bitmap, isPng, sample) = decodeToFit(photo, edit.turn, area, sampleFor(pixels, freePixels()), isInParts)
+        // Everything but a part of a JPEG is held twice, to be cut out or turned.
+        val limit = freePixels() / if (photo.type == JPEG) 1 else 2
+        val (bitmap, isPng, sample) = decodeToFit(photo, edit.turn, area, sampleFor(pixels, limit), isInParts)
         val isWritten = file.outputStream().use {
             bitmap.compress(if (isPng) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, QUALITY, it)
         }
@@ -105,7 +122,8 @@ class PhotoEditor(private val context: Context, private val jobs: FileJobs) {
 
     private fun decodeToFit(photo: EditPhoto, turn: Turn, area: PixelArea, sample: Int, isInParts: Boolean): Pixels =
         try {
-            val bitmap = decode(photo, area, sample, isInParts)
+            // The decoders report a lack of memory in either way.
+            val bitmap = decode(photo, area, sample, isInParts) ?: throw OutOfMemoryError("Could not decode")
             val isPng = photo.type == PNG || bitmap.hasAlpha()
             // Not every app looks at the orientation of a PNG.
             Pixels(if (isPng) bitmap.turned(turn) else bitmap, isPng, sample)
@@ -114,19 +132,19 @@ class PhotoEditor(private val context: Context, private val jobs: FileJobs) {
             decodeToFit(photo, turn, area, sample * 2, isInParts)
         }
 
-    private fun decode(photo: EditPhoto, area: PixelArea, sample: Int, isInParts: Boolean): Bitmap {
+    private fun decode(photo: EditPhoto, area: PixelArea, sample: Int, isInParts: Boolean): Bitmap? {
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
         if (isInParts) {
             @Suppress("DEPRECATION") // The replacement needs Android 12.
             val decoder = BitmapRegionDecoder.newInstance(photo.path, false) ?: throw IOException("Could not read")
             try {
                 val part = Rect(area.left, area.top, area.left + area.width, area.top + area.height)
-                return decoder.decodeRegion(part, options) ?: throw IOException("Could not decode")
+                return decoder.decodeRegion(part, options)
             } finally {
                 decoder.recycle()
             }
         }
-        val whole = BitmapFactory.decodeFile(photo.path, options) ?: throw IOException("Could not decode")
+        val whole = BitmapFactory.decodeFile(photo.path, options) ?: return null
         val left = (area.left / sample).coerceIn(0, whole.width - 1)
         val top = (area.top / sample).coerceIn(0, whole.height - 1)
         val width = (area.width / sample).coerceIn(1, whole.width - left)
@@ -147,11 +165,11 @@ class PhotoEditor(private val context: Context, private val jobs: FileJobs) {
         return turned
     }
 
-    /** What can be held twice while leaving enough for the system and other apps. */
+    /** What can be held while leaving as much for the system and other apps. */
     private fun freePixels(): Long {
         val memory = ActivityManager.MemoryInfo()
         context.getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
-        return memory.availMem / BYTES_PER_PIXEL / 4
+        return memory.availMem / BYTES_PER_PIXEL / 2
     }
 
     /** Date, place and camera. The size and the small preview inside of the photo no longer apply. */
@@ -176,6 +194,7 @@ class PhotoEditor(private val context: Context, private val jobs: FileJobs) {
     }
 
     private companion object {
+        const val TAG = "PhotoEditor"
         const val JPEG = "image/jpeg"
         const val PNG = "image/png"
         val TURNED_TYPES = setOf(JPEG, "image/webp", "image/heic", "image/heif")

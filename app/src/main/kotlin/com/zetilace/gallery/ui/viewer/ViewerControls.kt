@@ -2,7 +2,6 @@ package com.zetilace.gallery.ui.viewer
 
 import android.content.ContentResolver
 import android.net.Uri
-import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -160,7 +159,7 @@ private fun TopBar(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val title = if (dateMs != null) {
-                DateUtils.formatDateTime(context, dateMs, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR)
+                dateText(context, dateMs)
             } else {
                 details.name.orEmpty()
             }
@@ -174,7 +173,7 @@ private fun TopBar(
             )
             if (dateMs != null) {
                 Text(
-                    text = DateUtils.formatDateTime(context, dateMs, DateUtils.FORMAT_SHOW_TIME),
+                    text = timeText(context, dateMs),
                     style = ZetilaceTheme.typography.caption,
                     color = ZetilaceTheme.colors.textSecondary,
                     maxLines = 1,

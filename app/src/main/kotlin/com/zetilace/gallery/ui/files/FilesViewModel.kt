@@ -157,10 +157,11 @@ class FilesViewModel(
         }
     }
 
-    /** Puts [file], which this app has written, at [target]. */
-    fun keep(file: String, target: String) {
-        jobs.start(FileWork(JobKind.Copy, listOf(FileItem(file, target)), File(target).parentFile?.name))
+    /** Puts [file], which this app has written, at [target]. Returns true once it is there. */
+    suspend fun keep(file: String, target: String): Boolean {
+        val isDone = jobs.start(FileWork(JobKind.Copy, listOf(FileItem(file, target)), File(target).parentFile?.name))
         started++
+        return isDone.await()
     }
 
     private suspend fun change(work: FileWork) {

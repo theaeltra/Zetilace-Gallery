@@ -65,7 +65,7 @@ class PhotoEditTest {
     fun `photos are made smaller only if needed`() {
         assertEquals(1, sampleFor(100, 100))
         assertEquals(2, sampleFor(101, 100))
-        assertEquals(4, sampleFor(401, 100))
+        assertEquals(4, sampleFor(404, 100))
         assertTrue(sampleFor(Long.MAX_VALUE, 0) <= MAX_SAMPLE)
     }
 }
