@@ -246,7 +246,7 @@ dependencies = [
 
 [[package]]
 name = "zg-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "rustix",
  "thiserror",
@@ -254,7 +254,7 @@ dependencies = [
 
 [[package]]
 name = "zg-jni"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "jni",
  "thiserror",

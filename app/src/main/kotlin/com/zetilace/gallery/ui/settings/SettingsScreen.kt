@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -47,6 +48,7 @@ import com.zetilace.gallery.data.AlbumEntry
 import com.zetilace.gallery.data.Language
 import com.zetilace.gallery.data.Settings
 import com.zetilace.gallery.data.SettingsStore
+import com.zetilace.gallery.data.SkipChoices
 import com.zetilace.gallery.data.ThemeChoice
 import com.zetilace.gallery.data.changeLanguage
 import com.zetilace.gallery.data.currentLanguage
@@ -117,6 +119,20 @@ internal fun SettingsScreen(
                 AlbumOrderItems(settings.albumOrder, close) { order -> store.change { it.copy(albumOrder = order) } }
             }
 
+            Section(R.string.settings_video)
+            SwitchRow(R.string.settings_auto_play, settings.autoPlay, isEnabled = true) { isOn ->
+                store.change { it.copy(autoPlay = isOn) }
+            }
+            MenuRow(R.string.settings_skip, secondsText(settings.skipSeconds)) { close ->
+                for (choice in SkipChoices) {
+                    MenuItem(secondsText(choice), isChecked = choice == settings.skipSeconds) {
+                        close()
+                        store.change { it.copy(skipSeconds = choice) }
+                    }
+                }
+            }
+            Note(stringResource(R.string.settings_skip_note))
+
             Section(R.string.settings_hidden)
             if (hidden.isEmpty()) Note(stringResource(R.string.settings_hidden_none))
             for (album in hidden) {
@@ -158,6 +174,9 @@ internal fun SettingsScreen(
         }
     }
 }
+
+@Composable
+private fun secondsText(seconds: Int) = pluralStringResource(R.plurals.settings_seconds, seconds, seconds)
 
 @Composable
 private fun Section(@StringRes title: Int) {

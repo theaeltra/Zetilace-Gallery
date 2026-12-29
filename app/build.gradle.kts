@@ -7,6 +7,11 @@ val keystorePath = providers.environmentVariable("SIGNING_KEYSTORE").orNull
 val keystorePassword = providers.environmentVariable("SIGNING_PASSWORD").orNull
 val ciRunNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull()
 
+// The app and its core share one version, which is also the tag of the release.
+val appVersion = providers.fileContents(rootProject.layout.projectDirectory.file("rust/Cargo.toml")).asText
+    .map { text -> Regex("(?m)^version = \"(.+)\"").find(text)!!.groupValues[1] }
+    .get()
+
 android {
     namespace = "com.zetilace.gallery"
     compileSdk {
@@ -20,7 +25,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = ciRunNumber ?: 1
-        versionName = "1.0.0"
+        versionName = appVersion
     }
 
     signingConfigs {

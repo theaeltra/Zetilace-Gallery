@@ -46,7 +46,7 @@
 - Cubit dan ketuk dua kali untuk zoom. Foto resolusi besar tetap tajam saat diperbesar tanpa kehabisan memori.
 - Tarik ke bawah untuk menutup. Ketuk untuk menyembunyikan kontrol.
 - Strip thumbnail di bagian bawah untuk berpindah cepat.
-- Video: putar/jeda, geser waktu, bisu, kecepatan, ulang. GIF dan WebP animasi berjalan.
+- Video: putar/jeda, geser waktu, bisu, kecepatan, ulang. Ketuk dua kali sisi kanan/kiri untuk maju/mundur (5–60 detik, bawaan 10). Putar otomatis bisa dinyalakan di Pengaturan, bawaannya mati. GIF dan WebP animasi berjalan.
 - Aksi: bagikan, favorit, hapus, info, salin, pindahkan, edit, pasang sebagai wallpaper, buka dengan aplikasi lain.
 - Info: nama, lokasi folder, ukuran, resolusi, tanggal, kamera, dan koordinat jika ada.
 - Bisa menjadi pembuka foto/video dari aplikasi lain (`ACTION_VIEW`).

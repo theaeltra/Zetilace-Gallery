@@ -497,6 +497,7 @@ fun HomeScreen(
                     state = remember { ViewerState(PagerState { 1 }, isOpen = true) },
                     cellOf = { null },
                     onClosed = locked::closeViewer,
+                    skipSeconds = (settings ?: Settings()).skipSeconds,
                     autoPlay = true,
                 )
             }
@@ -509,6 +510,8 @@ fun HomeScreen(
                 gridState = shownGrid,
                 opened = opened,
                 isFresh = isFresh,
+                autoPlay = settings?.autoPlay == true,
+                skipSeconds = (settings ?: Settings()).skipSeconds,
                 onShow = { viewed = it },
                 onFiles = { action, ref -> pick(action, mapOf(ref.volume to longArrayOf(ref.id))) },
                 onFavorite = { ref, on -> library.setFavorites(mapOf(ref.volume to longArrayOf(ref.id)), on) },

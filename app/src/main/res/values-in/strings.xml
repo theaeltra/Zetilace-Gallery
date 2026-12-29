@@ -42,6 +42,8 @@
     <string name="viewer_speed">Kecepatan</string>
     <string name="viewer_speed_value">%1$s×</string>
     <string name="viewer_repeat">Ulangi</string>
+    <string name="viewer_skip_forward">+%1$d dtk</string>
+    <string name="viewer_skip_back">−%1$d dtk</string>
     <string name="info_name">Nama</string>
     <string name="info_folder">Folder</string>
     <string name="info_size">Ukuran</string>
@@ -232,6 +234,13 @@
     <string name="theme_light">Terang</string>
     <string name="theme_dark">Gelap</string>
     <string name="settings_photos">Foto dan video</string>
+    <string name="settings_video">Video</string>
+    <string name="settings_auto_play">Putar otomatis</string>
+    <string name="settings_skip">Lompatan ketuk dua kali</string>
+    <string name="settings_skip_note">Saat video terbuka, ketuk dua kali sisi kanan untuk maju atau sisi kiri untuk mundur.</string>
+    <plurals name="settings_seconds">
+        <item quantity="other">%1$d detik</item>
+    </plurals>
     <string name="settings_hidden">Album tersembunyi</string>
     <string name="settings_hidden_none">Tidak ada album yang disembunyikan. Untuk menyembunyikan, buka albumnya lalu pakai menunya.</string>
     <string name="settings_trash">Buka Sampah</string>

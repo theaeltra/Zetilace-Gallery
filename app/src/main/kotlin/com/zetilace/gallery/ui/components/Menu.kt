@@ -49,11 +49,15 @@ fun MenuTitle(@StringRes text: Int) {
 
 /** [isChecked] is null for a plain action. */
 @Composable
-fun MenuItem(@StringRes label: Int, isChecked: Boolean? = null, onClick: () -> Unit) {
+fun MenuItem(@StringRes label: Int, isChecked: Boolean? = null, onClick: () -> Unit) =
+    MenuItem(stringResource(label), isChecked, onClick)
+
+@Composable
+fun MenuItem(label: String, isChecked: Boolean? = null, onClick: () -> Unit) {
     DropdownMenuItem(
         text = {
             Text(
-                text = stringResource(label),
+                text = label,
                 style = ZetilaceTheme.typography.body,
                 color = ZetilaceTheme.colors.textPrimary,
             )

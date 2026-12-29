@@ -7,7 +7,7 @@ Catatan serah terima antar sesi agent. Jaga tetap pendek: tulis keadaan sekarang
 - **Fase aktif:** 3 sampai 8. Kode Fase 3–7 sudah ditulis, tetapi belum ada fase yang memenuhi semua syaratnya
 - **Terbukti di emulator API 34** (run 52150516622): `smoke.sh`, `viewer.sh`, `files.sh`, `trash.sh`, `search.sh`, `usb.sh`, `scroll.sh`. Belum pernah lolos: `card.sh` secara utuh, `edit.sh`, `settings.sh`, `root.sh`, `screens.sh`
 - **Rilis:** 1.0.0 LTS sudah terbit dari run 52161241937 (commit 4a625aa). Unduhannya cocok dengan `SHA256SUMS.txt`
-- **Langkah berikutnya:** menunggu masukan pemilik dan pilihan lisensi. Uji emulator yang belum lolos dan matriks (`gh workflow run matrix.yml -f run_id=<run>`) tidak menahan rilis
+- **Langkah berikutnya:** pemilik menguji APK 1.1.0 (putar otomatis, ketuk dua kali, ikon baru), lalu rilis dengan tag `v1.1.0` jika diminta. Masih menunggu masukan pemilik dan pilihan lisensi. Uji emulator yang belum lolos dan matriks (`gh workflow run matrix.yml -f run_id=<run>`) tidak menahan rilis
 - **CI terakhir:** lihat `gh run list --limit 3`
 - **Penghalang:** tidak ada
 
@@ -42,10 +42,13 @@ Catatan serah terima antar sesi agent. Jaga tetap pendek: tulis keadaan sekarang
 | 2026-12-28 | Bahasa: `LocaleManager` di Android 13+, konfigurasi activity di bawahnya | Tidak perlu menambah AppCompat |
 | 2026-12-28 | Root memakai libsu, hanya membaca, dan hanya lewat `root/RootFiles.kt` | Folder terkunci milik aplikasi lain tidak boleh berubah |
 | 2026-12-27 | Foto dari aplikasi lain dibuka di `ViewerActivity` terpisah | Tidak perlu izin penyimpanan atau indeks |
-| 2026-12-27 | Video tidak diputar otomatis dari pustaka | Player baru dibuat saat tombol putar ditekan, jadi menggeser tetap ringan |
+| 2026-12-27 | Video tidak diputar otomatis dari pustaka, kecuali dinyalakan di Pengaturan (sejak 1.1.0) | Player baru dibuat saat tombol putar ditekan, jadi menggeser tetap ringan |
 | 2026-12-28 | Album tersembunyi juga hilang dari layar Album dan pindah ke halaman "Album tersembunyi". Favorit punya baris sendiri di atas layar Album | Masukan pemilik sesudah mencoba APK di HP |
 | 2026-12-28 | Uji emulator tidak lagi menahan pekerjaan. Yang wajib hijau: job `rust` dan `build` | Pilihan pemilik: ia menguji APK di HP-nya sendiri |
 | 2026-12-28 | Rilis pertama: versi 1.0.0, tag `v1.0.0-lts`. LTS berarti jalur 1.0 hanya mendapat perbaikan keamanan, kehilangan data, dan crash. Lisensi belum dipilih | Permintaan pemilik |
+| 2026-12-30 | Versi aplikasi dibaca Gradle dari `rust/Cargo.toml`. Tag rilis harus `v<versi>` | Permintaan pemilik: versi di aplikasi dan GitHub harus sama |
+| 2026-12-30 | Lompatan video lewat ketuk dua kali, pilihan 5, 10, 15, 20, 30, 60 detik. Ketuk sekali pada video kini menunggu sebentar | Permintaan pemilik |
+| 2026-12-30 | Ikon baru: dua kartu foto di latar terakota | Permintaan pemilik |
 
 ## Hasil ukur
 

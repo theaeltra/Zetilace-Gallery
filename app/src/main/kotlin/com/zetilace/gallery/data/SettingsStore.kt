@@ -17,6 +17,9 @@ enum class AlbumOrder { Name, Newest, Count }
 
 enum class ThemeChoice { System, Light, Dark }
 
+/** In seconds, from short to long. */
+val SkipChoices = listOf(5, 10, 15, 20, 30, 60)
+
 @Immutable
 data class Settings(
     val sortBy: SortBy = SortBy.Taken,
@@ -26,6 +29,10 @@ data class Settings(
     /** Only used before Android 13, see [currentLanguage]. */
     val language: Language = Language.System,
     val isRootOn: Boolean = false,
+    /** Whether videos in the library play as soon as they are shown. */
+    val autoPlay: Boolean = false,
+    /** How far a double tap jumps in a video. */
+    val skipSeconds: Int = 10,
 )
 
 class SettingsStore(context: Context, private val scope: CoroutineScope) {
@@ -53,6 +60,8 @@ class SettingsStore(context: Context, private val scope: CoroutineScope) {
             theme = preferences.getEnum(THEME, default.theme),
             language = preferences.getEnum(LANGUAGE, default.language),
             isRootOn = preferences.getBoolean(ROOT, default.isRootOn),
+            autoPlay = preferences.getBoolean(AUTO_PLAY, default.autoPlay),
+            skipSeconds = preferences.getInt(SKIP_SECONDS, default.skipSeconds).coerceAtLeast(SkipChoices.first()),
         )
     }
 
@@ -67,6 +76,8 @@ class SettingsStore(context: Context, private val scope: CoroutineScope) {
             putString(THEME, settings.theme.name)
             putString(LANGUAGE, settings.language.name)
             putBoolean(ROOT, settings.isRootOn)
+            putBoolean(AUTO_PLAY, settings.autoPlay)
+            putInt(SKIP_SECONDS, settings.skipSeconds)
         }
     }
 
@@ -77,6 +88,8 @@ class SettingsStore(context: Context, private val scope: CoroutineScope) {
         const val THEME = "theme"
         const val LANGUAGE = "language"
         const val ROOT = "root"
+        const val AUTO_PLAY = "autoPlay"
+        const val SKIP_SECONDS = "skipSeconds"
     }
 }
 

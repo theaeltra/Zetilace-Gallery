@@ -59,6 +59,7 @@ fun ViewerScreen(
     state: ViewerState,
     cellOf: (page: Int) -> Rect?,
     onClosed: () -> Unit,
+    skipSeconds: Int,
     autoPlay: Boolean = false,
     onFiles: ((FileAction) -> Unit)? = null,
     onFavorite: ((Boolean) -> Unit)? = null,
@@ -100,7 +101,13 @@ fun ViewerScreen(
         }
     }
     LaunchedEffect(state) { state.open(currentCellOf(currentPage())) }
-    LaunchedEffect(video) { if (autoPlay && item.kind == MediaKind.Video) video.toggle(item.uri) }
+    LaunchedEffect(video, autoPlay) {
+        if (!autoPlay) return@LaunchedEffect
+        // Not while paging, so that passing a video does not load it.
+        snapshotFlow {
+            if (pager.isScrollInProgress || state.isSkimming || state.isClosing) null else items()[currentPage()]
+        }.collect { if (it?.kind == MediaKind.Video && video.uri != it.uri) video.toggle(it.uri) }
+    }
     LaunchedEffect(video) {
         snapshotFlow { items()[currentPage()].uri }.collect { if (video.uri != it) video.stop() }
     }
@@ -134,7 +141,7 @@ fun ViewerScreen(
             key = { index -> items().let { if (index < it.size) it.key(index) else -1L - index } },
         ) { index ->
             val all = items()
-            if (index < all.size) ViewerPage(all[index], all.key(index), state, video, scope, close)
+            if (index < all.size) ViewerPage(all[index], all.key(index), state, video, skipSeconds, scope, close)
         }
         ViewerControls(shown, item, state, video, onFiles, onFavorite, onDelete, onEdit, close)
     }
@@ -147,6 +154,7 @@ private fun ViewerPage(
     key: Long,
     state: ViewerState,
     video: VideoState,
+    skipSeconds: Int,
     scope: CoroutineScope,
     onClose: () -> Unit,
 ) {
@@ -163,6 +171,7 @@ private fun ViewerPage(
             MediaKind.Animation -> R.string.kind_animation
         },
     )
+    val currentSkip by rememberUpdatedState(skipSeconds)
     val toggleControls = { state.showsControls = !state.showsControls }
     Box(
         Modifier
@@ -177,9 +186,11 @@ private fun ViewerPage(
             }
             .pointerInput(page) {
                 val zoom = { at: Offset -> page.doubleTap(scope, at) }
+                val skip = { at: Offset ->
+                    if (video.uri == item.uri) video.skipBy(if (at.x < size.width / 2) -currentSkip else currentSkip)
+                }
                 detectTapGestures(
-                    // Without it, a single tap does not have to wait for a second one.
-                    onDoubleTap = if (page.canZoom) zoom else null,
+                    onDoubleTap = if (page.canZoom) zoom else skip,
                     onTap = { toggleControls() },
                 )
             }

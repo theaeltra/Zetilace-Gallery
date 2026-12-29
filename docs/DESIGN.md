@@ -74,7 +74,7 @@ Ringkas, lugas, dan hangat. Sebutkan akibat dan jalan keluarnya.
 
 ## Ikon aplikasi
 
-Datar, geometris, memakai palet di atas. Ciri khas Zetilace Gallery: siku sudut bingkai kamera dan tumpukan foto. Harus berbeda jelas dari ikon Zefold (folder berhuruf Z). Sediakan adaptive icon dan versi monokrom.
+Datar, geometris, memakai palet di atas. Ciri khas Zetilace Gallery: dua kartu foto bertumpuk (yang belakang miring) dengan matahari dan bukit, di atas latar terakota. Harus berbeda jelas dari ikon Zefold (folder berhuruf Z). Sediakan adaptive icon dan versi monokrom.
 
 ## Aksesibilitas
 

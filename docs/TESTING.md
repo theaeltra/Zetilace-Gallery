@@ -27,6 +27,10 @@ Buka folder `Download/zetilace` di pengelola file, lalu pasang `app-arm64-v8a-re
 ### Penampil
 - [ ] Geser, cubit, ketuk dua kali, dan tarik ke bawah terasa halus
 - [ ] Video berputar dengan suara, GIF bergerak
+- [ ] Ketuk dua kali sisi kanan video maju, sisi kiri mundur, sesuai durasi di Pengaturan
+- [ ] Putar otomatis menyala: video langsung berputar saat dibuka dan saat digeser ke sana. Mati: menunggu tombol putar
+- [ ] Ikon baru tampil benar di layar utama, juga sebagai ikon bertema
+- [ ] Versi di Pengaturan > Tentang sama dengan versi rilis
 - [ ] Bagikan ke aplikasi lain berhasil
 - [ ] Favoritkan foto dengan ikon hati, lalu buka Favorit di bagian atas layar Album
 - [ ] Putar atau potong foto lewat menu Edit: hasilnya file baru, foto asli tidak berubah

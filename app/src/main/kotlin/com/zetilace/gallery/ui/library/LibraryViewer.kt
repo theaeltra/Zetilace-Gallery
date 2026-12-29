@@ -28,6 +28,8 @@ fun LibraryViewer(
     gridState: LibraryGridState,
     opened: MediaRef,
     isFresh: Boolean,
+    autoPlay: Boolean,
+    skipSeconds: Int,
     onShow: (MediaRef) -> Unit,
     onFiles: (FileAction, MediaRef) -> Unit,
     onFavorite: (MediaRef, Boolean) -> Unit,
@@ -78,6 +80,8 @@ fun LibraryViewer(
             gridState.boundsOf(ref.volume, ref.id, isRtl)
         },
         onClosed = onClosed,
+        skipSeconds = skipSeconds,
+        autoPlay = autoPlay,
         onFiles = { action -> onFiles(action, items.grid.refAt(state.pager.currentPage)) },
         onFavorite = { on -> onFavorite(items.grid.refAt(state.pager.currentPage), on) },
         onDelete = { onDelete(items.grid.refAt(state.pager.currentPage)) },

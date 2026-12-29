@@ -42,6 +42,8 @@
     <string name="viewer_speed">Speed</string>
     <string name="viewer_speed_value">%1$s×</string>
     <string name="viewer_repeat">Repeat</string>
+    <string name="viewer_skip_forward">+%1$d s</string>
+    <string name="viewer_skip_back">−%1$d s</string>
     <string name="info_name">Name</string>
     <string name="info_folder">Folder</string>
     <string name="info_size">Size</string>
@@ -252,6 +254,14 @@
     <string name="language_english" translatable="false">English</string>
     <string name="language_indonesian" translatable="false">Bahasa Indonesia</string>
     <string name="settings_photos">Photos and videos</string>
+    <string name="settings_video">Video</string>
+    <string name="settings_auto_play">Play automatically</string>
+    <string name="settings_skip">Double tap skips</string>
+    <string name="settings_skip_note">With a video open, double tap the right side to skip forward or the left side to go back.</string>
+    <plurals name="settings_seconds">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
     <string name="settings_hidden">Hidden albums</string>
     <string name="settings_hidden_none">No album is hidden. To hide one, open it and use its menu.</string>
     <string name="settings_trash">Open the trash</string>

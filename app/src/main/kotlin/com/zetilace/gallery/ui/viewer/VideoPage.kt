@@ -3,13 +3,18 @@ package com.zetilace.gallery.ui.viewer
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
@@ -25,6 +30,8 @@ import com.zetilace.gallery.R
 import com.zetilace.gallery.data.thumbRequest
 import com.zetilace.gallery.ui.icons.ZetilaceIcons
 import com.zetilace.gallery.ui.theme.ZetilaceTheme
+import kotlin.math.abs
+import kotlinx.coroutines.delay
 
 /** Shows the thumbnail until this video is in the player. */
 @OptIn(UnstableApi::class)
@@ -74,5 +81,31 @@ internal fun VideoPage(item: ViewerItem, page: PageState, video: VideoState, sho
                 )
             }
         }
+        video.skip?.let { if (isLoaded) SkipNotice(it, onEnd = video::endSkip) }
     }
 }
+
+/** On the side that was tapped, which does not depend on the direction of the language. */
+@Composable
+private fun BoxScope.SkipNotice(skip: Skip, onEnd: () -> Unit) {
+    LaunchedEffect(skip) {
+        delay(NOTICE_MS)
+        onEnd()
+    }
+    val isForward = skip.seconds > 0
+    Text(
+        text = stringResource(
+            if (isForward) R.string.viewer_skip_forward else R.string.viewer_skip_back,
+            abs(skip.seconds),
+        ),
+        modifier = Modifier
+            .align(if (isForward) AbsoluteAlignment.CenterRight else AbsoluteAlignment.CenterLeft)
+            .padding(horizontal = 32.dp)
+            .background(ZetilaceTheme.colors.surface.copy(alpha = 0.92f), CircleShape)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        style = ZetilaceTheme.typography.body,
+        color = ZetilaceTheme.colors.textPrimary,
+    )
+}
+
+private const val NOTICE_MS = 700L

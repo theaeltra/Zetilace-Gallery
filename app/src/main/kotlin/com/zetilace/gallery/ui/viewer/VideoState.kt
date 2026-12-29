@@ -50,6 +50,10 @@ class VideoState(private val context: Context) {
     var speed by mutableFloatStateOf(1f)
         private set
 
+    /** The jump that was just made, until its notice is gone. */
+    var skip by mutableStateOf<Skip?>(null)
+        private set
+
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = update()
     }
@@ -84,6 +88,22 @@ class VideoState(private val context: Context) {
         player?.isScrubbingModeEnabled = false
     }
 
+    /** Jumps by [seconds], back if negative. Jumps in quick succession are counted together. */
+    fun skipBy(seconds: Int) {
+        val player = player ?: return
+        if (uri == null || hasFailed) return
+        val duration = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
+        val target = skipTarget(player.currentPosition, seconds * 1000L, duration)
+        player.seekTo(target)
+        positionMs = target
+        val last = skip?.seconds ?: 0
+        skip = Skip(if (last > 0 == seconds > 0) last + seconds else seconds)
+    }
+
+    fun endSkip() {
+        skip = null
+    }
+
     fun toggleSound() {
         isMuted = !isMuted
         player?.volume = if (isMuted) 0f else 1f
@@ -107,6 +127,7 @@ class VideoState(private val context: Context) {
     fun stop() {
         if (uri == null) return
         uri = null
+        skip = null
         endScrub()
         player?.run {
             stop()
@@ -153,6 +174,15 @@ class VideoState(private val context: Context) {
     private companion object {
         val Speeds = listOf(1f, 1.5f, 2f, 0.5f)
     }
+}
+
+/** Each jump is a new one, even if it is as long as the last. */
+class Skip(val seconds: Int)
+
+/** [durationMs] is 0 while it is not known. */
+internal fun skipTarget(positionMs: Long, changeMs: Long, durationMs: Long): Long {
+    val target = (positionMs + changeMs).coerceAtLeast(0)
+    return if (durationMs > 0) target.coerceAtMost(durationMs) else target
 }
 
 @Composable
