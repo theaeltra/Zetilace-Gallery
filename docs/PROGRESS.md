@@ -6,8 +6,8 @@ Catatan serah terima antar sesi agent. Jaga tetap pendek: tulis keadaan sekarang
 
 - **Fase aktif:** 3 sampai 8. Kode Fase 3–7 sudah ditulis, tetapi belum ada fase yang memenuhi semua syaratnya
 - **Terbukti di emulator API 34** (run 52150516622): `smoke.sh`, `viewer.sh`, `files.sh`, `trash.sh`, `search.sh`, `usb.sh`, `scroll.sh`. Belum pernah lolos: `card.sh` secara utuh, `edit.sh`, `settings.sh`, `root.sh`, `screens.sh`
-- **Rilis:** 1.0.0 LTS sudah terbit dari run 52161241937 (commit 4a625aa). Unduhannya cocok dengan `SHA256SUMS.txt`
-- **Langkah berikutnya:** pemilik menguji APK 1.1.0 (putar otomatis, ketuk dua kali, ikon baru), lalu rilis dengan tag `v1.1.0` jika diminta. Masih menunggu masukan pemilik dan pilihan lisensi. Uji emulator yang belum lolos dan matriks (`gh workflow run matrix.yml -f run_id=<run>`) tidak menahan rilis
+- **Rilis:** 1.1.0 sudah terbit dari run 52631243763 (commit 68c8411, tag `v1.1.0`). Unduhannya cocok dengan `SHA256SUMS.txt`. Sebelumnya: 1.0.0 LTS
+- **Langkah berikutnya:** menunggu masukan pemilik dan pilihan lisensi. Uji emulator yang belum lolos dan matriks (`gh workflow run matrix.yml -f run_id=<run>`) tidak menahan rilis
 - **CI terakhir:** lihat `gh run list --limit 3`
 - **Penghalang:** tidak ada
 
@@ -74,6 +74,7 @@ Pencarian (`Search` di bench yang sama): 27,6 ms untuk 50.000 item, 47,6 ms untu
 - Pemilik perlu mencadangkan folder `~/.zetilace-keys` ke tempat pribadi
 - Kelancaran gulir dan cubit ubah kolom di HP asli. Emulator CI memakai render perangkat lunak dan build debug, jadi angka frame-nya tidak mewakili HP. Cubit hanya diuji lewat unit test
 - Pemilik sudah mencoba APK run 52154708402 di HP-nya: semua fitur termasuk root berfungsi baik menurutnya
+- Pemilik sudah mencoba APK 1.1.0 (run 52631243763) di HP-nya dan menyetujui rilisnya
 - Drive USB asli: aturan `/storage` dan `/mnt/media_rw` untuk mengenalinya belum pernah diuji di perangkat. CI hanya memakai folder yang diperlakukan sebagai drive
 
 ## Masalah terbuka

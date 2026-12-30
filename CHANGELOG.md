@@ -2,7 +2,7 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
-## 1.1.0 (unreleased)
+## 1.1.0 (2026-12-30)
 
 - Setting to play videos automatically, off by default
 - Double tap the right or left side of a video to skip forward or back, by 5 to 60 seconds
